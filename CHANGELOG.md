@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The Docker image reports whether the bot is healthy, for Docker and Docker Compose health
   checks.
 
+### Fixed
+
+- Commands that take `key=value` arguments reject a key given twice instead of silently using
+  the last one, and `/deschedule` no longer claims there was nothing to cancel when it did
+  remove the schedule.
+
 ## [1.15.1] - 2026-11-05
 
 ### Changed
