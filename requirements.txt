@@ -4,4 +4,4 @@ python-telegram-bot[all]==22.8
 httpx==0.28.1
 # IANA zone database for zoneinfo, pinned so /timezone and BOT_TIMEZONE resolve the same zones
 # wherever the bot runs, whatever system zone files the host or image has.
-tzdata==2026.4
+tzdata==2026.6
