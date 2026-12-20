@@ -10,7 +10,7 @@ from typing import Any, Dict, List, cast
 from telegram import Bot, BotCommand, BotCommandScopeAllPrivateChats, LinkPreviewOptions, Update
 from telegram.constants import ParseMode
 from telegram.ext import Application, CallbackContext, ContextTypes, JobQueue, PicklePersistence
-from telegram.error import BadRequest, ChatMigrated, Forbidden, TelegramError
+from telegram.error import BadRequest, ChatMigrated, Conflict, Forbidden, NetworkError, TelegramError
 
 import eventcreator
 from _version import __version__ as CURRENT_VERSION
@@ -657,8 +657,17 @@ async def post_init(application: Application) -> None:
 
 
 async def error(update: object, context: CallbackContext) -> None:
-    """Log Errors caused by Updates."""
-    logger.warning('Update "%s" caused error "%s"', update, context.error)
+    """Log errors raised by handlers, jobs and the getUpdates polling loop.
+
+    Handler and job errors are logged at ERROR with the traceback so they can be troubleshot.
+    run_polling also routes getUpdates failures here (no update, no job) and retries them on
+    its own; a network failure or a conflict there gets one WARNING line without the
+    traceback, or a Telegram outage would log a long traceback on every retry.
+    """
+    if update is None and context.job is None and isinstance(context.error, (NetworkError, Conflict)):
+        logger.warning("Polling for updates failed, retrying: %s", context.error)
+        return
+    logger.error('Update "%s" caused error "%s"', update, context.error, exc_info=context.error)
 
 
 def register_handlers(application: Application) -> None:

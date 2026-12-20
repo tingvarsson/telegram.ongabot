@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 from telegram import BotCommandScopeAllPrivateChats
 from telegram.constants import ParseMode
-from telegram.error import BadRequest, TelegramError
+from telegram.error import BadRequest, Conflict, NetworkError, TelegramError, TimedOut
 
 from ongabot import ongabot
 from ongabot.chat import Chat
@@ -567,6 +567,65 @@ class PostInitVersionTrackingTest(unittest.IsolatedAsyncioTestCase):
             await post_init(application)
         application.bot.send_message.assert_not_called()
         self.assertIsNone(application.bot_data.last_known_version)
+
+
+class ErrorHandlerTest(unittest.IsolatedAsyncioTestCase):
+    async def test_logs_the_traceback_at_error_level(self):
+        try:
+            raise RuntimeError("boom")
+        except RuntimeError as e:
+            raised = e
+        context = MagicMock()
+        context.error = raised
+
+        with self.assertLogs(ongabot.logger, level="ERROR") as logs:
+            await ongabot.error("the update", context)
+
+        record = logs.records[0]
+        self.assertEqual(record.levelname, "ERROR")
+        self.assertIs(record.exc_info[1], raised)
+        self.assertIn("Traceback", logs.output[0])
+
+    async def test_a_polling_network_error_is_one_warning_line(self):
+        # run_polling hands getUpdates failures over with no update and no job
+        for raised in (NetworkError("Bad Gateway"), TimedOut(), Conflict("terminated by other")):
+            with self.subTest(error=type(raised).__name__):
+                context = MagicMock()
+                context.job = None
+                context.error = raised
+
+                with self.assertLogs(ongabot.logger, level="WARNING") as logs:
+                    await ongabot.error(None, context)
+
+                self.assertEqual(len(logs.records), 1)
+                record = logs.records[0]
+                self.assertEqual(record.levelname, "WARNING")
+                self.assertIsNone(record.exc_info)
+                self.assertIn(str(raised), record.getMessage())
+
+    async def test_a_network_error_in_a_handler_or_job_keeps_the_traceback(self):
+        for update, job in (("the update", None), (None, MagicMock(name="job"))):
+            with self.subTest(update=update, job=job):
+                context = MagicMock()
+                context.job = job
+                context.error = NetworkError("Bad Gateway")
+
+                with self.assertLogs(ongabot.logger, level="WARNING") as logs:
+                    await ongabot.error(update, context)
+
+                record = logs.records[0]
+                self.assertEqual(record.levelname, "ERROR")
+                self.assertIs(record.exc_info[1], context.error)
+
+    async def test_any_other_polling_error_keeps_the_traceback(self):
+        context = MagicMock()
+        context.job = None
+        context.error = RuntimeError("boom")
+
+        with self.assertLogs(ongabot.logger, level="WARNING") as logs:
+            await ongabot.error(None, context)
+
+        self.assertEqual(logs.records[0].levelname, "ERROR")
 
 
 if __name__ == "__main__":
