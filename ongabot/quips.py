@@ -10,8 +10,9 @@ and BANTER_BY_PATH for which pool each path draws from.
 
 import logging
 import random
+from collections.abc import Hashable
 from enum import Enum
-from typing import Dict, Hashable, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 _logger = logging.getLogger(__name__)
 
