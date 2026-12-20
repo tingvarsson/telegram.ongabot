@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Commands that take `key=value` arguments reject a key given twice instead of silently using
   the last one.
-- `/deschedule` and `/reschedule` no longer report a failure when they did clear the schedule.
+- `/deschedule` and `/reschedule` work on a schedule whose weekly job had stopped, instead of
+  reporting a failure (`/reschedule` used to drop the schedule altogether).
 
 ## [1.15.1] - 2026-11-05
 
