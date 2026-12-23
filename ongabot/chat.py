@@ -20,6 +20,8 @@ _logger = logging.getLogger(__name__)
 SHORTS_HISTORY_DAYS = 30
 # How many closed /unverify and /verify poll ids are remembered, see pop_verification_vote.
 CLOSED_VERIFICATION_POLLS_KEPT = 10
+# How many poll ids of replaced events are remembered, see remove_event.
+REPLACED_POLLS_KEPT = 10
 
 
 class Chat:
@@ -39,6 +41,7 @@ class Chat:
         unverified: user_id -> first name of each member voted unverified (see verification.py)
         verification_votes: open /unverify and /verify votes indexed on poll_id
         closed_verification_polls: poll_ids of the most recently closed votes, newest last
+        replaced_polls: poll_ids of the events most recently removed for a new one, newest last
         timezone_name: IANA zone set with /timezone, or None to follow the bot default
             (BOT_TIMEZONE), so a later change to that default still reaches this chat
         gifs_enabled: whether the bot's big moments come with a GIF, toggled with /gifs
@@ -54,6 +57,7 @@ class Chat:
         self.unverified: Dict[int, str] = {}
         self.verification_votes: Dict[str, VerificationVote] = {}
         self.closed_verification_polls: List[str] = []
+        self.replaced_polls: List[str] = []
         self.timezone_name: Optional[str] = None
         self.gifs_enabled: bool = True
 
@@ -122,6 +126,7 @@ class Chat:
         self.__dict__.setdefault("timezone_name", None)
         # GIFs are on by default, for chats from before /gifs too.
         self.__dict__.setdefault("gifs_enabled", True)
+        self.__dict__.setdefault("replaced_polls", [])
 
     def __repr__(self) -> str:
         return str(self.__class__) + ": " + str(self.__dict__)
@@ -238,22 +243,17 @@ class Chat:
         return self.events.get(event_date)
 
     @log.method
-    def add_event(self, event: Event, force: bool = False) -> bool | None:
-        """Add an Event to this chat.
+    def add_event(self, event: Event) -> bool:
+        """Add an Event to this chat, taking over the date from a cancelled one.
 
-        Returns True on success.
-        Returns False if an active (non-completed) event already exists for the date.
-        Returns None if a completed (date-passed or cancelled) event exists for the date and force is False.
-        With force=True, replaces any existing completed event.
+        Returns False, changing nothing, if the date has any other event: an open one must be
+        cancelled first, and a completed one is history that must not be lost.
         """
         existing = self.events.get(event.event_date)
         if existing is not None:
-            if not existing.completed:
-                _logger.error("Active event for date=%s already exists!", event.event_date)
+            if not existing.cancelled:
+                _logger.error("Event for date=%s already exists!", event.event_date)
                 return False
-            if not force:
-                _logger.debug("Cancelled event for date=%s exists, force=True required.", event.event_date)
-                return None
             self.remove_event(existing.poll_id)
 
         self.events[event.event_date] = event
@@ -262,13 +262,19 @@ class Chat:
 
     @log.method
     def remove_event(self, poll_id: str) -> None:
-        """Remove an event by poll_id from both the events dict and the secondary index."""
+        """Remove an event by poll_id from both the events dict and the secondary index.
+
+        The poll_id is remembered in replaced_polls: stopping the poll makes Telegram send one
+        last poll update, which must not be reported as an unknown poll.
+        """
         event_date = self._poll_id_index.get(poll_id)
         if event_date is None:
             _logger.warning("Trying to remove unknown poll_id=%s from events", poll_id)
             return
         self.events.pop(event_date, None)
         self._poll_id_index.pop(poll_id, None)
+        self.replaced_polls.append(poll_id)
+        del self.replaced_polls[:-REPLACED_POLLS_KEPT]
 
     @log.method
     def set_pinned_poll(self, poll_id: str, message: Message) -> bool:
@@ -300,7 +306,8 @@ class Chat:
                 message.message_id,
                 poll_id,
             )
-        del self.pinned_polls[poll_id]
+        # Gone already if something else closed the same event during the unpin.
+        self.pinned_polls.pop(poll_id, None)
 
     def is_recently_posted(self, video_id: str) -> bool:
         """True when video_id was posted as a /short in this chat within SHORTS_HISTORY_DAYS."""

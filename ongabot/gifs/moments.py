@@ -80,7 +80,7 @@ def gated_swing_mood(chat: Chat, previous: Optional[Answer], new: Optional[Answe
 
 def stack_full_text(slot: str) -> str:
     """The celebration for a time slot, e.g. "19.10", reaching a full stack."""
-    return f"🎉 Five-stack at {slot}!"
+    return f"🎉 Full stack at {slot}!"
 
 
 async def send_stack_celebration(bot: Bot, chat: Chat, poll_id: str, slot: str) -> None:

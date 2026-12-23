@@ -2,17 +2,23 @@
 
 import logging
 from datetime import date, time
-from typing import Optional, Tuple
+from typing import Collection, List, Optional, Tuple
 
-from telegram import Update
+from telegram import Message, Update, User
+from telegram.constants import ParseMode
+from telegram.error import TelegramError
 from telegram.ext import CallbackContext, CommandHandler
+from telegram.helpers import escape_markdown
 
 from chat import Chat
-from eventcreator import create_event
+from event import Event
+from eventclose import close_event
+from eventcreator import create_event, date_conflict
 from eventdata import EventData
 from utils import helper
 from utils.commands import UPDATEEVENT
 from utils.log import log
+from verification import badged
 
 _logger = logging.getLogger(__name__)
 
@@ -65,6 +71,57 @@ def _parse_args(args: list, today: date) -> Tuple[Optional[date], Optional[date]
     return target_date, new_date, new_time, new_slots
 
 
+def render_vote_again_message(event: Event, voters: List[User], unverified: Collection[int] = ()) -> str:
+    """The message, as MarkdownV2, tagging everyone whose vote was lost with the replaced poll.
+
+    event is the new event. unverified user ids get the 🔞 badge.
+    """
+    mentions = ", ".join(badged(user.mention_markdown_v2(), user.id in unverified) for user in voters)
+    when = f"{event.event_date} {event.start_time.strftime('%H:%M')}"
+    text = escape_markdown(
+        f"The event is now {when}, with a new poll. Your old vote is gone, so vote again:", version=2
+    )
+    return f"{text}\n{mentions}"
+
+
+async def _replace_event(
+    message: Message, context: CallbackContext, chat: Chat, target_event: Event, event_data: EventData
+) -> None:
+    """Swap target_event for a new event with event_data, and tag everyone whose vote that costs.
+
+    message is the /updateevent command, which gets the reply if the swap can't be made.
+    """
+    conflict = date_conflict(chat, event_data.event_date, take_cancelled_date=True, replaces=target_event)
+    if conflict is not None:
+        await message.reply_text(conflict)
+        return
+
+    # The new poll goes out first, so the old event is only closed once there is something to
+    # vote on instead.
+    new_event = await create_event(context, chat.chat_id, event_data, take_cancelled_date=True, replaces=target_event)
+    if new_event is None:
+        await message.reply_text(
+            f"Could not post the new poll, so the event for {target_event.event_date} is unchanged. Try again later."
+        )
+        return
+
+    await close_event(context.bot, chat, target_event, target_event.mark_replaced)
+    _logger.info("Replaced event poll_id=%s with poll_id=%s", target_event.poll_id, new_event.poll_id)
+
+    voters = [user for user, answer in target_event.poll_answers.items() if answer.option_ids]
+    if not voters:
+        return
+    try:
+        await context.bot.send_message(
+            chat.chat_id,
+            render_vote_again_message(new_event, voters, chat.unverified),
+            parse_mode=ParseMode.MARKDOWN_V2,
+            disable_notification=chat.is_quiet(),
+        )
+    except TelegramError as e:
+        _logger.warning("Failed to tag the voters of replaced poll_id=%s: %s", target_event.poll_id, e)
+
+
 @log
 async def callback(update: Update, context: CallbackContext) -> None:
     """Reconfigure an active event as result of command
@@ -113,26 +170,4 @@ async def callback(update: Update, context: CallbackContext) -> None:
         new_time if new_time is not None else target_event.start_time,
         new_slots if new_slots is not None else target_event.num_slots,
     )
-
-    # Validate that the new date doesn't conflict with any existing event
-    if update_event_data.event_date != target_event.event_date:
-        conflicting = chat.get_event_by_date(update_event_data.event_date)
-        if conflicting is not None:
-            if not conflicting.completed:
-                await update.message.reply_text(
-                    f"An active event already exists for {update_event_data.event_date}. "
-                    "Cancel it first with /cancelevent."
-                )
-            else:
-                await update.message.reply_text(
-                    f"A cancelled event already exists for {update_event_data.event_date}. "
-                    f"Use `/newevent day={update_event_data.event_date} force=true` to replace it, "
-                    "or choose a different date."
-                )
-            return
-
-    # Remove the old event and create a new one with the merged configuration
-    chat.remove_event(target_event.poll_id)
-    await chat.remove_pinned_poll(target_event.poll_id)
-    _logger.info("Removed event poll_id=%s for update", target_event.poll_id)
-    await create_event(context, update.effective_chat.id, update_event_data)
+    await _replace_event(update.message, context, chat, target_event, update_event_data)

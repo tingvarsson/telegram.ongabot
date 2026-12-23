@@ -155,7 +155,7 @@ have been posted.
 
 ## GIFs at big moments
 
-ONGAbot marks the group's big moments with a GIF: a time slot reaching a full five-stack, a
+ONGAbot marks the group's big moments with a GIF: a time slot reaching a full stack, a
 dramatic vote swing (bailing from game to No-op, coming back from No-op, or quietly pulling a
 game vote), the CS2 night's verdict when it had more wins or more losses, and the game-day
 poke. The message the moment sends anyway becomes the GIF's caption. Swings are rationed: about

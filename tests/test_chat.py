@@ -5,7 +5,8 @@ from datetime import date, datetime, timedelta
 from unittest.mock import MagicMock, patch
 from zoneinfo import ZoneInfo
 
-from ongabot.chat import SHORTS_HISTORY_DAYS, Chat
+from ongabot.botdata import BotData
+from ongabot.chat import REPLACED_POLLS_KEPT, SHORTS_HISTORY_DAYS, Chat
 from ongabot.event import Event
 from ongabot.eventdata import EventData
 from ongabot.eventjob import EventJob
@@ -45,23 +46,21 @@ class ChatAddEventTest(unittest.TestCase):
         self.assertFalse(result)
         self.assertIs(self.chat.events[date(2026, 6, 4)], active)
 
-    def test_add_cancelled_slot_without_force_returns_none(self):
+    def test_add_takes_over_the_date_of_a_cancelled_event(self):
         cancelled = _make_event("p1", date(2026, 6, 4), completed=True, cancelled=True)
         self.chat.add_event(cancelled)
         new_event = _make_event("p2", date(2026, 6, 4))
-        result = self.chat.add_event(new_event, force=False)
-        self.assertIsNone(result)
-        self.assertIs(self.chat.events[date(2026, 6, 4)], cancelled)
-
-    def test_add_cancelled_slot_with_force_replaces_old(self):
-        cancelled = _make_event("p1", date(2026, 6, 4), completed=True, cancelled=True)
-        self.chat.add_event(cancelled)
-        new_event = _make_event("p2", date(2026, 6, 4))
-        result = self.chat.add_event(new_event, force=True)
-        self.assertTrue(result)
+        self.assertTrue(self.chat.add_event(new_event))
         self.assertIs(self.chat.events[date(2026, 6, 4)], new_event)
         self.assertNotIn("p1", self.chat._poll_id_index)
         self.assertEqual(self.chat._poll_id_index["p2"], date(2026, 6, 4))
+        self.assertEqual(self.chat.replaced_polls, ["p1"])
+
+    def test_add_never_overwrites_a_played_event(self):
+        played = _make_event("p1", date(2026, 6, 4), completed=True)
+        self.chat.add_event(played)
+        self.assertFalse(self.chat.add_event(_make_event("p2", date(2026, 6, 4))))
+        self.assertIs(self.chat.events[date(2026, 6, 4)], played)
 
 
 class ChatRemoveEventTest(unittest.TestCase):
@@ -77,6 +76,23 @@ class ChatRemoveEventTest(unittest.TestCase):
 
     def test_remove_unknown_poll_id_does_not_raise(self):
         self.chat.remove_event("nonexistent")
+        self.assertEqual(self.chat.replaced_polls, [])
+
+    def test_only_the_latest_removed_polls_are_remembered(self):
+        for i in range(REPLACED_POLLS_KEPT + 2):
+            self.chat.add_event(_make_event(f"p{i}", date(2026, 6, 4)))
+            self.chat.remove_event(f"p{i}")
+        self.assertEqual(self.chat.replaced_polls, [f"p{i}" for i in range(2, REPLACED_POLLS_KEPT + 2)])
+
+    def test_a_late_update_for_a_removed_poll_is_not_an_error(self):
+        bot_data = BotData()
+        bot_data.chats[1] = self.chat
+        self.chat.add_event(_make_event("p1", date(2026, 6, 4)))
+        self.chat.remove_event("p1")
+        with self.assertNoLogs(level="ERROR"):
+            self.assertIsNone(bot_data.get_event("p1"))
+        with self.assertLogs(level="ERROR"):
+            self.assertIsNone(bot_data.get_event("p2"))
 
 
 class ChatGetEventTest(unittest.TestCase):

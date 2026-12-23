@@ -164,10 +164,7 @@ async def _redraw_status_messages(bot: Bot, chat: "Chat", user_id: int) -> None:
         # which Telegram rejects.
         if not any(user.id == user_id for user in event.poll_answers):
             continue
-        try:
-            await event.update_status_message(bot, unverified=chat.unverified)
-        except TelegramError as e:
-            _logger.warning("Could not redraw status message of poll_id=%s: %s", event.poll_id, e)
+        await event.update_status_message(bot, unverified=chat.unverified)
 
 
 @log
