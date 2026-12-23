@@ -41,7 +41,7 @@ def _session(match_ids):
 
 def _context(event=None, seen=None, quiet_since=None, deadline=None, message_id=0):
     if event is None:
-        event = MagicMock(cs2_reported=False, event_date=EVENT_DATE, cs2_message_id=message_id)
+        event = MagicMock(cs2_reported=False, cancelled=False, event_date=EVENT_DATE, cs2_message_id=message_id)
     event.chat_id = 123
 
     chat = with_clock(MagicMock())
@@ -90,6 +90,16 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         event.record_cs2_session.assert_not_called()
         context.job.schedule_removal.assert_not_called()
         self.assertIs(kwargs["disable_notification"], False)
+
+    async def test_a_cancelled_event_is_no_longer_swept(self):
+        context, event = _context()
+        event.cancelled = True
+
+        with _patch_session(_session(["m1"])):
+            await ongabot.cs2_sweep_callback(context)
+
+        context.bot.send_message.assert_not_awaited()
+        context.job.schedule_removal.assert_called_once()
 
     async def test_first_post_in_quiet_hours_is_silent(self):
         context, _event = _context()

@@ -306,7 +306,8 @@ class Chat:
                 message.message_id,
                 poll_id,
             )
-        del self.pinned_polls[poll_id]
+        # Gone already if something else closed the same event during the unpin.
+        self.pinned_polls.pop(poll_id, None)
 
     def is_recently_posted(self, video_id: str) -> bool:
         """True when video_id was posted as a /short in this chat within SHORTS_HISTORY_DAYS."""

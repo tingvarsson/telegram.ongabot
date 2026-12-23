@@ -81,12 +81,16 @@ async def callback(update: Update, context: CallbackContext) -> None:
     # At this point we have identified a single target event to cancel
     target_event = candidates[0]
 
-    target_event.mark_cancelled()
-    await close_event(context.bot, chat, target_event)
+    closed = await close_event(context.bot, chat, target_event, target_event.mark_cancelled)
+    outcome = (
+        "cancelled and its poll closed."
+        if closed
+        else "cancelled. Its poll could not be closed, but votes on it no longer count."
+    )
 
     await context.bot.send_message(
         update.effective_chat.id,
-        f"Event for {target_event.event_date} cancelled and its poll closed."
+        f"Event for {target_event.event_date} {outcome}"
         f"\nChanged your mind? Send /newevent day={target_event.event_date} for a new poll.",
     )
     _logger.debug("Cancelled event with poll_id %s", target_event.poll_id)

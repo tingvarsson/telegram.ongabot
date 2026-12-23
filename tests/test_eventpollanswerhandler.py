@@ -578,7 +578,7 @@ class EventPollAnswerRetractionReplyTest(unittest.IsolatedAsyncioTestCase):
         context.bot.send_message.assert_not_called()
 
     async def test_no_reply_when_the_event_completed_meanwhile(self):
-        # Completing an event does not close its poll, so a vote can be pulled right before.
+        # A vote can be pulled right before the event completes and its poll closes.
         event = self._make_event()
         event.completed = True
         context = self._job_context(self._retracted_user_data((0,)), event)

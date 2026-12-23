@@ -1,5 +1,5 @@
 import unittest
-from datetime import date, time
+from datetime import date, time, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from telegram.error import TelegramError
@@ -30,6 +30,7 @@ class UpdateEventReplaceTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.chat = Chat(message_fixtures.CHAT_ID)
         self.chat.is_quiet = lambda: False
+        self.chat.today = lambda: TARGET_DATE
         self.users = message_fixtures.users()
         # A slot, a No-op, nothing yet and a pulled vote.
         self.old = self._add_event("old", TARGET_DATE, self.users, [(0,), (3,), (), (1,)])
@@ -116,6 +117,13 @@ class UpdateEventReplaceTest(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(expected, replies[0])
         self.bot.send_poll.assert_not_awaited()
         self.assertFalse(self.old.completed)
+
+    async def test_an_event_that_is_over_is_left_to_the_midnight_sweep(self):
+        self.chat.today = lambda: TARGET_DATE + timedelta(days=1)
+        replies = await self._update(f"day={OTHER_DATE}")
+        self.assertIn("is over", replies[0])
+        self.bot.send_poll.assert_not_awaited()
+        self.assertIs(self.chat.events[TARGET_DATE], self.old)
 
     async def test_the_new_date_may_be_a_cancelled_one(self):
         self._add_event("other", OTHER_DATE).mark_cancelled()

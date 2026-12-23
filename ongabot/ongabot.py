@@ -317,7 +317,7 @@ async def cs2_sweep_callback(context: CallbackContext) -> None:
     event_date = data["event_date"]
 
     event = chat.get_event_by_date(event_date)
-    if event is None or event.cs2_reported:
+    if event is None or event.cancelled or event.cs2_reported:
         logger.debug("Nothing left to sweep for chat_id=%s on %s", job.chat_id, event_date)
         job.schedule_removal()
         return
@@ -401,9 +401,8 @@ async def complete_past_events_callback(context: CallbackContext) -> None:
         today = chat.today()
         for event in list(chat.events.values()):
             if not event.completed and event.event_date < today:
-                event.mark_complete()
                 # Before the recap, so no vote can come in after the points are posted.
-                await close_event(context.bot, chat, event)
+                await close_event(context.bot, chat, event, event.mark_complete)
                 # Banger Points recap. The event is already marked complete, so a failure here
                 # is never retried on the next sweep - log it loudly rather than silently
                 # dropping the update. Cancelled events are skipped: /cancelevent completes

@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A status message that could not be posted with its poll is posted on the next vote, and a
   failed status update no longer swallows the reply to a vote.
+- CS2 results are no longer posted for an event that was cancelled that evening.
+- `/updateevent` on the day of an event no longer makes the bot poke everyone a second time.
 - The number of non-voting infidels can't go below zero.
 - Messages about a date that is already taken no longer show stray backticks.
 

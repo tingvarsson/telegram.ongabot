@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from datetime import date, time
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -156,6 +157,7 @@ class CreateEventTakenDateTest(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
         self.chat = Chat(123)
+        self.chat.today = lambda: EVENT_DATA.event_date
         self.old = message_fixtures.event(EVENT_DATA.event_date, [], [])
         self.old.completed = False
         self.chat.add_event(self.old)
@@ -193,6 +195,39 @@ class CreateEventTakenDateTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await eventcreator.create_event(self.context, 123, EVENT_DATA, replaces=self.old))
 
         self.assertIs(self.chat.get_event_by_date(EVENT_DATA.event_date), self.old)
+
+    async def test_a_date_taken_while_the_poll_was_sent_drops_the_new_poll(self):
+        """The weekly job can create the same date while a command waits for Telegram."""
+        moved = replace(EVENT_DATA, event_date=date(2026, 6, 4))
+        weekly = message_fixtures.event(moved.event_date, [], [])
+        weekly.completed = False
+        poll_message = self.context.bot.send_poll.return_value
+        poll_message.delete = AsyncMock()
+
+        async def send_poll(*_args, **_kwargs):
+            self.chat.add_event(weekly)
+            return poll_message
+
+        self.context.bot.send_poll.side_effect = send_poll
+
+        with self.assertLogs("ongabot.eventcreator", level="WARNING"):
+            self.assertIsNone(await eventcreator.create_event(self.context, 123, moved, replaces=self.old))
+
+        poll_message.delete.assert_awaited_once()
+        self.assertIn("already exists", self.context.bot.send_message.call_args.args[1])
+        self.assertIs(self.chat.events[EVENT_DATA.event_date], self.old)
+        self.assertIs(self.chat.events[moved.event_date], weekly)
+
+    async def test_a_replacement_on_the_same_date_is_not_poked_again(self):
+        self.old.poked = True
+        event = await eventcreator.create_event(self.context, 123, EVENT_DATA, replaces=self.old)
+        self.assertTrue(event.poked)
+
+    async def test_a_replacement_on_another_date_gets_its_own_poke(self):
+        self.old.poked = True
+        moved = replace(EVENT_DATA, event_date=date(2026, 6, 4))
+        event = await eventcreator.create_event(self.context, 123, moved, replaces=self.old)
+        self.assertFalse(event.poked)
 
 
 class CreateEventCallbackTest(unittest.IsolatedAsyncioTestCase):

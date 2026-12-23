@@ -2,6 +2,8 @@ import unittest
 from datetime import date, time
 from unittest.mock import AsyncMock, MagicMock
 
+from telegram.error import TelegramError
+
 from ongabot.handler.canceleventcommandhandler import callback
 
 
@@ -64,6 +66,14 @@ class CancelEventMultipleCandidatesTest(unittest.IsolatedAsyncioTestCase):
 
 class CancelEventSuccessMessageTest(unittest.IsolatedAsyncioTestCase):
     async def test_success_message_includes_event_date(self):
+        await self._cancel()
+
+    async def test_a_poll_that_stays_open_is_not_reported_as_closed(self):
+        msg = await self._cancel(stop_error=TelegramError("poll can't be stopped"))
+        self.assertIn("could not be closed", msg)
+
+    async def _cancel(self, stop_error=None):
+        """Cancel the only open event, check what always holds and return the reply."""
         target_date = date(2026, 6, 4)
         event = MagicMock()
         event.event_date = target_date
@@ -84,16 +94,18 @@ class CancelEventSuccessMessageTest(unittest.IsolatedAsyncioTestCase):
         context.args = []
         context.bot_data.get_chat.return_value = chat
         context.bot.send_message = AsyncMock()
-        context.bot.stop_poll = AsyncMock()
+        context.bot.stop_poll = AsyncMock(side_effect=stop_error)
 
         await callback(update, context)
 
+        event.mark_cancelled.assert_called_once()
         context.bot.send_message.assert_called_once()
         msg = context.bot.send_message.call_args[0][1]
         self.assertIn(str(target_date), msg)
         self.assertIn("cancelled", msg.lower())
         # The poll is closed at once, not at midnight.
         context.bot.stop_poll.assert_awaited_once_with(event.chat_id, event.poll_message_id)
+        return msg
 
 
 class CancelEventTargetDateArgTest(unittest.IsolatedAsyncioTestCase):

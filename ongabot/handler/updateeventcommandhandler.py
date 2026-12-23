@@ -105,8 +105,7 @@ async def _replace_event(
         )
         return
 
-    target_event.mark_replaced()
-    await close_event(context.bot, chat, target_event)
+    await close_event(context.bot, chat, target_event, target_event.mark_replaced)
     _logger.info("Replaced event poll_id=%s with poll_id=%s", target_event.poll_id, new_event.poll_id)
 
     voters = [user for user, answer in target_event.poll_answers.items() if answer.option_ids]

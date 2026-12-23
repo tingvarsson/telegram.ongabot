@@ -46,8 +46,11 @@ def date_conflict(
 ) -> Optional[str]:
     """Why chat can't get a new event on event_date, as a message for the chat, or None if it can.
 
-    The event the new one replaces is never in its way.
+    The event the new one replaces is never in its way, unless it is over: from midnight after
+    its date it belongs to the sweep that completes it and posts its recap.
     """
+    if replaces is not None and (replaces.completed or replaces.event_date < chat.today()):
+        return f"The event for {replaces.event_date} is over, so it can't be changed any more."
     existing = chat.get_event_by_date(event_date)
     if existing is None or existing is replaces:
         return None
@@ -106,16 +109,29 @@ async def create_event(
 
     _logger.debug("poll_message:\n%s", poll_message)
 
+    # The weekly job, a command and the midnight sweep can overlap while the poll is being sent,
+    # so look again. No await from here until the event is stored.
+    conflict = date_conflict(chat, event_data.event_date, take_cancelled_date, replaces)
+    if conflict is not None:
+        _logger.warning("Dropping the new poll for chat_id=%s: %s", chat_id, conflict)
+        try:
+            await poll_message.delete()
+        except TelegramError as e:
+            _logger.warning("Failed to delete the dropped poll for chat_id=%s: %s", chat_id, e)
+        await context.bot.send_message(chat_id, conflict)
+        return None
+
     event = Event(chat_id, poll_message.poll, event_data, poll_message.message_id)
+    if replaces is not None:
+        # Whoever was poked about this date already is not poked again.
+        event.poked = replaces.poked and replaces.event_date == event.event_date
+        chat.remove_event(replaces.poll_id)
+    chat.add_event(event)
 
     try:
         await event.send_status_message(context.bot, disable_notification=quiet)
     except TelegramError as e:
         _logger.error("Failed to send status message for chat_id=%s poll_id=%s: %s", chat_id, event.poll_id, e)
-
-    if replaces is not None:
-        chat.remove_event(replaces.poll_id)
-    chat.add_event(event)
 
     # Pin new message and save to chat data for future removal
     try:
