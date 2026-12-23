@@ -427,7 +427,7 @@ POOLS: Dict[Banter, List[str]] = {
         "the team roars in approval",
         "commitment unlocked!",
         "good call. Great call, actually.",
-        "one step closer to a full five-stack",
+        "one step closer to a full stack",
     ],
     # Motivational: hype for the comeback.
     Banter.NO_OP_TO_GAME: [
@@ -648,7 +648,7 @@ POOLS: Dict[Banter, List[str]] = {
         "any time, any place, any round",
         "the ultimate yes",
         "free all night. As it should be.",
-        "the five-stack's best friend",
+        "the full stack's best friend",
         "time slots? You took them all.",
         "a clean sweep of the schedule",
         "flexible like a pro player's wrists",

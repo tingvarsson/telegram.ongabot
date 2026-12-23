@@ -11,7 +11,7 @@ Commandments:
 /help - Get some aid in needing times
 /changelog - Show recent changelog entries
 /onga - This is the way, let me show you
-/newevent [day=<date|weekday>] [time=<HH:MM>] [slots=<n>] [force=true] - Create a new event poll (defaults: wednesday, 18:30, 5 slots)
+/newevent [day=<date|weekday>] [time=<HH:MM>] [slots=<n>] - Create a new event poll (defaults: wednesday, 18:30, 5 slots)
 /cancelevent [<date|weekday>] - Cancel an active event
 /updateevent [target_date=<date|weekday>] [day=<date|weekday>] [time=<HH:MM>] [slots=<n>] - Update an active event
 /schedule [trigger_on=<weekday>] [day=<weekday>] [time=<HH:MM>] [slots=<n>] - Schedule weekly poll creation (defaults: sunday → wednesday, 18:30, 5 slots)

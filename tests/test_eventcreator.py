@@ -8,6 +8,7 @@ from ongabot import eventcreator
 from ongabot.chat import Chat
 from ongabot.eventdata import EventData
 from ongabot.eventjob import EventJob
+from tests import message_fixtures
 
 
 class CreateEventSendPollFailsTest(unittest.IsolatedAsyncioTestCase):
@@ -43,7 +44,7 @@ class CreateEventSendStatusFailsTest(unittest.IsolatedAsyncioTestCase):
 
             await eventcreator.create_event(context, 123, event_data)
 
-        chat.add_event.assert_called_once_with(mock_event, force=False)
+        chat.add_event.assert_called_once_with(mock_event)
 
 
 class CreateEventPinFailsTest(unittest.IsolatedAsyncioTestCase):
@@ -64,7 +65,7 @@ class CreateEventPinFailsTest(unittest.IsolatedAsyncioTestCase):
 
             await eventcreator.create_event(context, 123, event_data)
 
-        chat.add_event.assert_called_once_with(mock_event, force=False)
+        chat.add_event.assert_called_once_with(mock_event)
         chat.set_pinned_poll.assert_not_called()
 
 
@@ -86,7 +87,7 @@ class CreateEventHappyPathTest(unittest.IsolatedAsyncioTestCase):
 
             await eventcreator.create_event(context, 123, event_data)
 
-        chat.add_event.assert_called_once_with(mock_event, force=False)
+        chat.add_event.assert_called_once_with(mock_event)
         poll_message.pin.assert_called_once_with(disable_notification=True)
         chat.set_pinned_poll.assert_called_once()
 
@@ -120,6 +121,7 @@ class CreateEventActiveConflictTest(unittest.IsolatedAsyncioTestCase):
         context.bot.send_message = AsyncMock()
         active_event = MagicMock()
         active_event.completed = False
+        active_event.cancelled = False
         chat = MagicMock()
         chat.get_event_by_date.return_value = active_event
         context.bot_data.get_chat.return_value = chat
@@ -133,48 +135,64 @@ class CreateEventActiveConflictTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("/cancelevent", msg)
 
 
-class CreateEventCancelledConflictTest(unittest.IsolatedAsyncioTestCase):
-    def _make_cancelled_event(self, event_date):
-        cancelled = MagicMock()
-        cancelled.event_date = event_date
-        cancelled.completed = True
-        cancelled.poll_id = "old_poll"
-        return cancelled
+EVENT_DATA = EventData(date(2026, 6, 3), time(18, 30), 5)
 
-    async def test_rejects_cancelled_event_without_force(self):
-        context = MagicMock()
-        context.bot.send_message = AsyncMock()
-        event_data = EventData(date(2026, 6, 3), time(18, 30), 5)
-        chat = MagicMock()
-        chat.get_event_by_date.return_value = self._make_cancelled_event(event_data.event_date)
-        context.bot_data.get_chat.return_value = chat
 
-        await eventcreator.create_event(context, 123, event_data)
+def _context(chat, poll_id="new"):
+    """A context whose bot posts polls with poll_id in message 70, and everything else fine."""
+    poll = message_fixtures.event(EVENT_DATA.event_date, [], []).poll
+    poll.id = poll_id
+    context = MagicMock()
+    context.bot = AsyncMock()
+    context.bot.get_chat_member_count.return_value = 5
+    context.bot.send_message.return_value = MagicMock(message_id=71)
+    context.bot.send_poll.return_value = MagicMock(poll=poll, message_id=70, pin=AsyncMock())
+    context.bot_data.get_chat.return_value = chat
+    return context
 
-        context.bot.send_poll.assert_not_called()
-        msg = context.bot.send_message.call_args[0][1]
-        self.assertIn("force=true", msg)
 
-    async def test_replaces_cancelled_event_with_force(self):
-        poll_message = MagicMock()
-        poll_message.pin = AsyncMock()
-        context = MagicMock()
-        context.bot.send_poll = AsyncMock(return_value=poll_message)
-        event_data = EventData(date(2026, 6, 3), time(18, 30), 5)
-        chat = MagicMock()
-        chat.get_event_by_date.return_value = self._make_cancelled_event(event_data.event_date)
-        chat.add_event.return_value = True
-        context.bot_data.get_chat.return_value = chat
+class CreateEventTakenDateTest(unittest.IsolatedAsyncioTestCase):
+    """What a date that already has a closed event allows."""
 
-        with patch("ongabot.eventcreator.Event") as MockEvent:
-            mock_event = MagicMock()
-            mock_event.send_status_message = AsyncMock()
-            MockEvent.return_value = mock_event
+    def setUp(self):
+        self.chat = Chat(123)
+        self.old = message_fixtures.event(EVENT_DATA.event_date, [], [])
+        self.old.completed = False
+        self.chat.add_event(self.old)
+        self.context = _context(self.chat)
 
-            await eventcreator.create_event(context, 123, event_data, force=True)
+    async def test_the_weekly_schedule_does_not_bring_back_a_cancelled_event(self):
+        self.old.mark_cancelled()
 
-        context.bot.send_poll.assert_called_once()
-        chat.add_event.assert_called_once_with(mock_event, force=True)
+        self.assertIsNone(await eventcreator.create_event(self.context, 123, EVENT_DATA))
+
+        self.context.bot.send_poll.assert_not_called()
+        self.assertIn("/newevent day=2026-06-03", self.context.bot.send_message.call_args.args[1])
+        self.assertIs(self.chat.get_event_by_date(EVENT_DATA.event_date), self.old)
+
+    async def test_a_command_takes_over_a_cancelled_date(self):
+        self.old.mark_cancelled()
+
+        event = await eventcreator.create_event(self.context, 123, EVENT_DATA, take_cancelled_date=True)
+
+        self.assertIs(self.chat.get_event_by_date(EVENT_DATA.event_date), event)
+        self.assertEqual((event.poll_message_id, event.status_message_id), (70, 71))
+
+    async def test_a_played_event_is_never_overwritten(self):
+        self.old.mark_complete()
+
+        self.assertIsNone(await eventcreator.create_event(self.context, 123, EVENT_DATA, take_cancelled_date=True))
+
+        self.context.bot.send_poll.assert_not_called()
+        self.assertIn("already been played", self.context.bot.send_message.call_args.args[1])
+        self.assertIs(self.chat.get_event_by_date(EVENT_DATA.event_date), self.old)
+
+    async def test_a_replaced_event_stays_when_the_new_poll_fails(self):
+        self.context.bot.send_poll.side_effect = TelegramError("flood")
+
+        self.assertIsNone(await eventcreator.create_event(self.context, 123, EVENT_DATA, replaces=self.old))
+
+        self.assertIs(self.chat.get_event_by_date(EVENT_DATA.event_date), self.old)
 
 
 class CreateEventCallbackTest(unittest.IsolatedAsyncioTestCase):

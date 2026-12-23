@@ -38,11 +38,12 @@ async def callback(update: Update, context: CallbackContext) -> None:
 
     event = context.bot_data.get_event(update.poll_answer.poll_id)
     if event is None:
-        if context.bot_data.is_verification_poll(update.poll_answer.poll_id):
-            # /unverify and /verify polls are tallied when they close, see verification.py.
-            _logger.debug("Ignoring poll answer for verification poll_id=%s", update.poll_answer.poll_id)
-        else:
-            _logger.error("Received poll answer update for unknown poll_id=%s", update.poll_answer.poll_id)
+        # Not an event poll, or an unknown one; get_event has logged which.
+        return
+    if event.completed:
+        # Stopping a poll sends one last update, and stopping it can fail and leave it open. A
+        # closed event is history either way: nothing that arrives now may change it.
+        _logger.debug("Ignoring update for closed event poll_id=%s", update.poll_answer.poll_id)
         return
 
     if context.user_data is None:
@@ -190,8 +191,7 @@ async def retraction_reply_callback(context: CallbackContext) -> None:
     poll_id = str(context.job.data)
 
     event = context.bot_data.get_event(poll_id)
-    # Completing an event does not close its poll, so a vote pulled right before completion
-    # would otherwise get a reply after the recap.
+    # A vote pulled right before the event closed would otherwise get a reply after the recap.
     if event is None or event.cancelled or event.completed:
         _logger.info("Skipping retraction reply: poll_id=%s is gone, cancelled or completed", poll_id)
         return

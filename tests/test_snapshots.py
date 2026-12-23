@@ -28,6 +28,7 @@ from ongabot.cs2.patchnotesformat import render_patch_notes_html
 from ongabot.cs2.session import Cs2Session
 from ongabot.gifs.moments import cs2_verdict, stack_full_text
 from ongabot.handler.shortcommandhandler import render_short_message
+from ongabot.handler.updateeventcommandhandler import render_vote_again_message
 from ongabot.poke import render_poke_message
 from ongabot.shrink import render_shrink_message
 from ongabot.utils import helper
@@ -84,9 +85,13 @@ _MARKDOWN_ESCAPE_RE = re.compile(r"\\(.)")
 Render = Tuple[Callable[[str], str], Callable[[], List[str]]]
 
 
-def _poll_status(completed: bool) -> List[str]:
+def _poll_status(state: str) -> List[str]:
+    """The status message in one event state, with the last slot one short of, or at, a full stack."""
     event = message_fixtures.latest_event(message_fixtures.chat())
-    event.completed = completed
+    event.completed = state != "open"
+    event.cancelled = state == "cancelled"
+    event.replaced = state == "replaced"
+    event.poll.options[2].voter_count = 4 if state == "open" else 5
     return [event._create_status_message_text(chat_member_count=9)]
 
 
@@ -103,6 +108,12 @@ def _poll_status_unverified() -> List[str]:
     event = message_fixtures.latest_event(chat)
     event.completed = False
     return [event._create_status_message_text(chat_member_count=9, unverified=chat.unverified)]
+
+
+def _vote_again() -> List[str]:
+    """The message after /updateevent, tagging everyone whose vote went with the old poll."""
+    chat = _unverified_chat()
+    return [render_vote_again_message(message_fixtures.latest_event(chat), message_fixtures.users(), chat.unverified)]
 
 
 def _verification_votes() -> List[str]:
@@ -206,8 +217,11 @@ def _help(private: bool = False) -> List[str]:
 
 
 RENDERS: Dict[str, Render] = {
-    "poll_status_open": (check_markdown_v2, lambda: _poll_status(completed=False)),
-    "poll_status_complete": (check_markdown_v2, lambda: _poll_status(completed=True)),
+    "poll_status_open": (check_markdown_v2, lambda: _poll_status("open")),
+    "poll_status_complete": (check_markdown_v2, lambda: _poll_status("complete")),
+    "poll_status_cancelled": (check_markdown_v2, lambda: _poll_status("cancelled")),
+    "poll_status_replaced": (check_markdown_v2, lambda: _poll_status("replaced")),
+    "vote_again": (check_markdown_v2, _vote_again),
     "statistics": (check_markdown_v2, lambda: [render_statistics_message(message_fixtures.chat())[0]]),
     "poll_status_unverified": (check_markdown_v2, _poll_status_unverified),
     "leaderboard": (check_markdown_v2, lambda: [render_leaderboard_message(message_fixtures.chat())]),

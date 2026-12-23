@@ -3,6 +3,7 @@ import unittest
 from datetime import date
 from unittest.mock import MagicMock
 
+from ongabot.event import FULL_STACK
 from ongabot.utils.points import (
     FORM_EVENT_COUNT,
     MAX_LEADERBOARD_ROWS,
@@ -14,7 +15,6 @@ from ongabot.utils.points import (
     POINTS_RARITY,
     POINTS_RESCUE,
     POINTS_TRAILBLAZER,
-    QUORUM,
     EventScore,
     PointsResult,
     compute_event_outcome,
@@ -52,7 +52,7 @@ def _make_event(
     poll_answers,
     cancelled: bool = False,
     slot_texts=None,
-    first_answer=None,
+    first_voter=None,
 ):
     """Build an event mock with num_slots time slots followed by No-op / Maybe Baby options."""
     event = MagicMock()
@@ -60,7 +60,7 @@ def _make_event(
     event.num_slots = num_slots
     event.cancelled = cancelled
     event.poll_answers = poll_answers
-    event.first_answer = first_answer
+    event.first_voter = first_voter
     texts = list(slot_texts or SLOTS[:num_slots])
     poll = MagicMock()
     poll.options = [MagicMock(text=text) for text in texts + [NO_OP_TEXT, MAYBE_TEXT]]
@@ -136,17 +136,17 @@ class ComputeEventOutcomeTest(unittest.TestCase):
         answers = {_make_user(i, f"U{i}"): _make_answer([0]) for i in range(votes)}
         return compute_event_outcome(_make_event(date(2026, 1, 1), num_slots=2, poll_answers=answers))
 
-    def test_went_ahead_exactly_at_quorum(self):
-        outcome = self._outcome_with_votes(QUORUM)
+    def test_went_ahead_exactly_at_full_stack(self):
+        outcome = self._outcome_with_votes(FULL_STACK)
 
-        self.assertEqual(outcome.votes, QUORUM)
+        self.assertEqual(outcome.votes, FULL_STACK)
         self.assertTrue(outcome.went_ahead)
 
-    def test_did_not_go_ahead_one_below_quorum(self):
-        self.assertFalse(self._outcome_with_votes(QUORUM - 1).went_ahead)
+    def test_did_not_go_ahead_one_below_full_stack(self):
+        self.assertFalse(self._outcome_with_votes(FULL_STACK - 1).went_ahead)
 
-    def test_went_ahead_one_above_quorum(self):
-        self.assertTrue(self._outcome_with_votes(QUORUM + 1).went_ahead)
+    def test_went_ahead_one_above_full_stack(self):
+        self.assertTrue(self._outcome_with_votes(FULL_STACK + 1).went_ahead)
 
 
 class SlotRarityTest(unittest.TestCase):
@@ -217,11 +217,11 @@ class SlotRarityTest(unittest.TestCase):
 class ScoreEventComponentsTest(unittest.TestCase):
     """Each Banger Points component in isolation; rarity is zeroed unless under test."""
 
-    def _score(self, option_ids, num_slots=5, first_answer=None, extra_answers=None):
+    def _score(self, option_ids, num_slots=5, first_voter=None, extra_answers=None):
         user = _make_user(1, "Alice")
         answers = {user: _make_answer(option_ids)}
         answers.update(extra_answers or {})
-        event = _make_event(date(2026, 1, 1), num_slots, answers, first_answer=first_answer)
+        event = _make_event(date(2026, 1, 1), num_slots, answers, first_voter=first_voter)
         outcome = compute_event_outcome(event)
         label_of, rarity = _no_rarity(num_slots)
         return score_event(event, outcome, label_of, rarity)[1]
@@ -278,14 +278,14 @@ class ScoreEventComponentsTest(unittest.TestCase):
 
         self.assertAlmostEqual(score.rarity, POINTS_RARITY + 0.5)
 
-    def test_trailblazer_scores_for_the_first_answer_only(self):
+    def test_trailblazer_scores_for_the_first_voter_only(self):
         alice = _make_user(1, "Alice")
         bob = _make_user(2, "Bob")
         event = _make_event(
             date(2026, 1, 1),
             5,
             {alice: _make_answer([0]), bob: _make_answer([0])},
-            first_answer=alice,
+            first_voter=alice,
         )
         label_of, rarity = _no_rarity()
 
@@ -305,31 +305,31 @@ class ScoreEventClutchTest(unittest.TestCase):
         label_of, rarity = _no_rarity(num_slots)
         return score_event(event, outcome, label_of, rarity), outcome
 
-    def test_bare_quorum_pays_full_clutch_and_rescue(self):
-        scores, outcome = self._scores_for_winning_slot_votes(QUORUM)
+    def test_bare_full_stack_pays_full_clutch_and_rescue(self):
+        scores, outcome = self._scores_for_winning_slot_votes(FULL_STACK)
 
         self.assertTrue(outcome.went_ahead)
         for score in scores.values():
             self.assertAlmostEqual(score.clutch, POINTS_CLUTCH)
             self.assertAlmostEqual(score.rescue, POINTS_RESCUE)
 
-    def test_double_quorum_halves_clutch_and_pays_no_rescue(self):
-        scores, _outcome = self._scores_for_winning_slot_votes(QUORUM * 2)
+    def test_double_full_stack_halves_clutch_and_pays_no_rescue(self):
+        scores, _outcome = self._scores_for_winning_slot_votes(FULL_STACK * 2)
 
         for score in scores.values():
             self.assertAlmostEqual(score.clutch, POINTS_CLUTCH / 2)
             self.assertEqual(score.rescue, 0.0)
 
-    def test_rescue_fires_only_at_exact_quorum(self):
-        for votes in (QUORUM - 1, QUORUM, QUORUM + 1):
+    def test_rescue_fires_only_at_exact_full_stack(self):
+        for votes in (FULL_STACK - 1, FULL_STACK, FULL_STACK + 1):
             with self.subTest(votes=votes):
                 scores, _outcome = self._scores_for_winning_slot_votes(votes)
                 rescued = any(s.rescue > 0 for s in scores.values())
 
-                self.assertEqual(rescued, votes == QUORUM)
+                self.assertEqual(rescued, votes == FULL_STACK)
 
-    def test_below_quorum_pays_no_clutch(self):
-        scores, outcome = self._scores_for_winning_slot_votes(QUORUM - 1)
+    def test_below_full_stack_pays_no_clutch(self):
+        scores, outcome = self._scores_for_winning_slot_votes(FULL_STACK - 1)
 
         self.assertFalse(outcome.went_ahead)
         for score in scores.values():
@@ -337,8 +337,8 @@ class ScoreEventClutchTest(unittest.TestCase):
             self.assertEqual(score.rescue, 0.0)
 
     def test_missing_the_winning_slot_pays_no_clutch(self):
-        # QUORUM users take slot 0; one straggler takes only slot 1.
-        answers = {_make_user(i, f"U{i}"): _make_answer([0]) for i in range(QUORUM)}
+        # FULL_STACK users take slot 0; one straggler takes only slot 1.
+        answers = {_make_user(i, f"U{i}"): _make_answer([0]) for i in range(FULL_STACK)}
         straggler = _make_user(99, "Zed")
         answers[straggler] = _make_answer([1])
         event = _make_event(date(2026, 1, 1), 5, answers)
@@ -544,31 +544,31 @@ class FormatLeaderboardTest(unittest.TestCase):
 
 
 class FormatEventRecapTest(unittest.TestCase):
-    def _chat_and_event(self, votes: int, num_slots: int = 5, first_answer=None):
+    def _chat_and_event(self, votes: int, num_slots: int = 5, first_voter=None):
         users = [_make_user(i, f"User{i}") for i in range(votes)]
         event = _make_event(
             date(2026, 1, 1),
             num_slots,
             {user: _make_answer([0]) for user in users},
-            first_answer=first_answer,
+            first_voter=first_voter,
         )
         return _make_chat([event]), event
 
-    def test_headline_reports_quorum_met(self):
-        chat, event = self._chat_and_event(QUORUM)
+    def test_headline_reports_full_stack(self):
+        chat, event = self._chat_and_event(FULL_STACK)
 
         text = render_event_recap_message(chat, event)
 
-        self.assertIn("quorum met", text)
+        self.assertIn("full stack", text)
         self.assertIn("18\\.30", text)  # the winning slot time, MarkdownV2-escaped
 
-    def test_headline_reports_quorum_missed(self):
-        chat, event = self._chat_and_event(QUORUM - 1)
+    def test_headline_reports_missed_stack(self):
+        chat, event = self._chat_and_event(FULL_STACK - 1)
 
         text = render_event_recap_message(chat, event)
 
         self.assertIn("no game", text)
-        self.assertIn(f"{QUORUM} needed", text)
+        self.assertIn(f"{FULL_STACK} needed", text)
 
     def test_headline_reports_nobody_picked_a_slot(self):
         user = _make_user(1, "Alice")
@@ -579,7 +579,7 @@ class FormatEventRecapTest(unittest.TestCase):
         self.assertIn("Nobody picked a slot", text)
 
     def test_shows_a_form_and_an_all_time_snapshot(self):
-        chat, event = self._chat_and_event(QUORUM)
+        chat, event = self._chat_and_event(FULL_STACK)
 
         text = render_event_recap_message(chat, event)
 
@@ -597,7 +597,7 @@ class FormatEventRecapTest(unittest.TestCase):
         self.assertEqual(form_table[0].split()[0], "1")
 
     def test_a_first_ever_event_marks_every_row_new(self):
-        chat, event = self._chat_and_event(QUORUM)
+        chat, event = self._chat_and_event(FULL_STACK)
 
         text = render_event_recap_message(chat, event)
         form_table = text.split("```")[1]

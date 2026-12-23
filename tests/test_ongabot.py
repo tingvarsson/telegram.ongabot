@@ -18,57 +18,21 @@ from tests.fake_clock import with_clock
 
 
 class CompletePastEventsCallbackTest(unittest.IsolatedAsyncioTestCase):
-    async def test_second_event_processed_when_first_update_status_raises(self):
-        event1 = MagicMock()
-        event1.completed = False
-        event1.event_date = date(2020, 1, 1)
-        event1.poll_id = "poll1"
-        event1.update_status_message = AsyncMock(side_effect=TelegramError("timeout"))
-
-        event2 = MagicMock()
-        event2.completed = False
-        event2.event_date = date(2020, 1, 2)
-        event2.poll_id = "poll2"
-        event2.update_status_message = AsyncMock()
-
+    async def test_second_event_processed_when_closing_the_first_poll_fails(self):
+        event1, event2 = _make_past_event("poll1", 1), _make_past_event("poll2", 2)
         chat = with_clock(MagicMock())
-        chat.events = {date(2020, 1, 1): event1, date(2020, 1, 2): event2}
+        chat.events = {event.event_date: event for event in (event1, event2)}
         chat.remove_pinned_poll = AsyncMock()
-
-        context = MagicMock()
-        context.bot_data.chats = {"chat1": chat}
+        context = _make_context(chat)
+        context.bot.stop_poll = AsyncMock(side_effect=[TelegramError("poll has already been closed"), MagicMock()])
 
         await ongabot.complete_past_events_callback(context)
 
-        event1.mark_complete.assert_called_once()
-        event2.mark_complete.assert_called_once()
-        # Both events should be unpinned regardless of the status message failure
+        for event in (event1, event2):
+            event.mark_complete.assert_called_once()
+            event.update_status_message.assert_awaited_once()
+        # Both events should be unpinned regardless of the poll that could not be closed
         self.assertEqual(chat.remove_pinned_poll.call_count, 2)
-
-    async def test_second_event_processed_when_first_remove_pinned_poll_raises(self):
-        event1 = MagicMock()
-        event1.completed = False
-        event1.event_date = date(2020, 1, 1)
-        event1.poll_id = "poll1"
-        event1.update_status_message = AsyncMock()
-
-        event2 = MagicMock()
-        event2.completed = False
-        event2.event_date = date(2020, 1, 2)
-        event2.poll_id = "poll2"
-        event2.update_status_message = AsyncMock()
-
-        chat = with_clock(MagicMock())
-        chat.events = {date(2020, 1, 1): event1, date(2020, 1, 2): event2}
-        chat.remove_pinned_poll = AsyncMock(side_effect=[TelegramError("forbidden"), None])
-
-        context = MagicMock()
-        context.bot_data.chats = {"chat1": chat}
-
-        await ongabot.complete_past_events_callback(context)
-
-        event1.mark_complete.assert_called_once()
-        event2.mark_complete.assert_called_once()
 
 
 class CompletePastEventsHappyPathTest(unittest.IsolatedAsyncioTestCase):
@@ -83,8 +47,7 @@ class CompletePastEventsHappyPathTest(unittest.IsolatedAsyncioTestCase):
         chat.events = {date(2020, 1, 1): event}
         chat.remove_pinned_poll = AsyncMock()
 
-        context = MagicMock()
-        context.bot_data.chats = {"chat1": chat}
+        context = _make_context(chat)
 
         await ongabot.complete_past_events_callback(context)
 
@@ -107,6 +70,7 @@ class CompletePastEventsHappyPathTest(unittest.IsolatedAsyncioTestCase):
         tokyo_chat, tokyo_event = chat_on(date(2026, 10, 8))
         utc_chat, utc_event = chat_on(event_date)
         context = MagicMock()
+        context.bot.stop_poll = AsyncMock()
         context.bot_data.chats = {1: tokyo_chat, 2: utc_chat}
 
         await ongabot.complete_past_events_callback(context)
@@ -134,6 +98,7 @@ def _make_context(chat):
     context = MagicMock()
     context.bot_data.chats = {"chat1": chat}
     context.bot.send_message = AsyncMock()
+    context.bot.stop_poll = AsyncMock()
     return context
 
 
@@ -162,6 +127,19 @@ class CompletePastEventsRecapTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(args[1], "RECAP")
         self.assertEqual(kwargs["parse_mode"], ParseMode.MARKDOWN_V2)
         self.assertIs(kwargs["disable_notification"], False)
+
+    async def test_the_poll_is_closed_before_the_recap(self):
+        """The recap must score the votes Telegram had when the poll closed."""
+        event = _make_past_event("poll1", 1)
+        chat = self._make_chat(event)
+        context = _make_context(chat)
+        final_poll = context.bot.stop_poll.return_value
+
+        with patch("ongabot.ongabot.render_event_recap_message", return_value="RECAP") as render:
+            render.side_effect = lambda *_: event.update_poll.assert_called_once_with(final_poll) or "RECAP"
+            await ongabot.complete_past_events_callback(context)
+
+        context.bot.send_message.assert_awaited_once()
 
     async def test_recap_in_quiet_hours_is_silent(self):
         # Completion runs just after the chat's midnight, so this is the usual case.
@@ -215,6 +193,29 @@ class CompletePastEventsRecapTest(unittest.IsolatedAsyncioTestCase):
         event1.mark_complete.assert_called_once()
         event2.mark_complete.assert_called_once()
         self.assertEqual(context.bot.send_message.await_count, 2)
+
+
+class RestrictDbPermissionsTest(unittest.TestCase):
+    def setUp(self):
+        self.addCleanup(os.umask, os.umask(0o022))
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "ongabot.db"
+
+    def test_an_existing_database_is_locked_down(self):
+        self.path.touch(mode=0o644)
+        ongabot.restrict_db_permissions(str(self.path))
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+
+    def test_a_database_created_later_is_private_from_the_start(self):
+        ongabot.restrict_db_permissions(str(self.path))
+        self.path.write_text("x")
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+
+    def test_a_failed_chmod_does_not_stop_the_bot(self):
+        with patch("os.chmod", side_effect=PermissionError("not the owner")):
+            with self.assertLogs("ongabot.ongabot", level="WARNING"):
+                ongabot.restrict_db_permissions(str(self.path))
 
 
 class PostInitSchedulingFailsTest(unittest.IsolatedAsyncioTestCase):

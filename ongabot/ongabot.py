@@ -21,6 +21,7 @@ from cs2.report import event_session, render_results
 from cs2.steamnews import SteamNewsItem
 from cs2.steamnews import get_client as get_steam_news_client
 from event import Event
+from eventclose import close_event
 from gifs.client import get_client as get_giphy_client
 from gifs.moments import send_cs2_verdict
 from handler import AuthorizationHandler
@@ -388,7 +389,7 @@ async def cs2_sweep_callback(context: CallbackContext) -> None:
 
 @log.log
 async def complete_past_events_callback(context: CallbackContext) -> None:
-    """Auto-complete any events whose date has passed: mark complete, update status, unpin poll.
+    """Auto-complete any events whose date has passed: close the poll, update status, unpin, recap.
 
     "Passed" is per chat, in its own zone, so this runs hourly rather than at one midnight:
     each chat's events complete within an hour of its local midnight.
@@ -401,24 +402,8 @@ async def complete_past_events_callback(context: CallbackContext) -> None:
         for event in list(chat.events.values()):
             if not event.completed and event.event_date < today:
                 event.mark_complete()
-                try:
-                    await event.update_status_message(context.bot, unverified=chat.unverified)
-                except TelegramError as e:
-                    logger.error(
-                        "Failed to update status message for chat_id=%s poll_id=%s: %s",
-                        chat.chat_id,
-                        event.poll_id,
-                        e,
-                    )
-                try:
-                    await chat.remove_pinned_poll(event.poll_id)
-                except TelegramError as e:
-                    logger.error(
-                        "Failed to remove pinned poll for chat_id=%s poll_id=%s: %s",
-                        chat.chat_id,
-                        event.poll_id,
-                        e,
-                    )
+                # Before the recap, so no vote can come in after the points are posted.
+                await close_event(context.bot, chat, event)
                 # Banger Points recap. The event is already marked complete, so a failure here
                 # is never retried on the next sweep - log it loudly rather than silently
                 # dropping the update. Cancelled events are skipped: /cancelevent completes
@@ -709,12 +694,28 @@ def register_handlers(application: Application) -> None:
     application.add_handler(VerifyCommandHandler())
 
 
+def restrict_db_permissions(path: str) -> None:
+    """Make the database readable by the bot's own user only: it holds names, votes and Steam links.
+
+    The umask covers a database that does not exist yet, the chmod one from an older version.
+    """
+    os.umask(0o077)
+    try:
+        os.chmod(path, 0o600)
+    except FileNotFoundError:
+        logger.debug("No database at %s yet", path)
+    except OSError as e:
+        logger.warning("Could not restrict permissions of %s: %s", path, e)
+
+
 def main() -> None:
     """Setup and run ONGAbot"""
     context_types = ContextTypes(bot_data=BotData, user_data=UserData)
 
     # healthcheck.heartbeat_path() derives from DB_PATH with this same default.
-    persistence = PicklePersistence(filepath=os.getenv("DB_PATH", "ongabot.db"), context_types=context_types)
+    db_path = os.getenv("DB_PATH", "ongabot.db")
+    restrict_db_permissions(db_path)
+    persistence = PicklePersistence(filepath=db_path, context_types=context_types)
 
     api_token = os.getenv("API_TOKEN")
     if not api_token:

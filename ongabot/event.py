@@ -7,6 +7,7 @@ from typing import Collection, Dict, Optional, Set
 
 from telegram import Bot, Poll, PollAnswer, User
 from telegram.constants import ParseMode
+from telegram.error import TelegramError
 from telegram.helpers import escape_markdown
 
 from eventdata import EventData
@@ -44,15 +45,22 @@ class Event:
         chat_id: id of the chat the event belongs to
         poll: initial telegram.Poll related to the event
         data: date, start time, and slot count for this event
+        poll_message_id: id of the message holding the poll
 
     Attributes:
         chat_id: id of the chat the event belongs to
         poll: telegram.Poll object related to the event
         poll_id: id of the poll object
         poll_answers: dict of users and their answers to the poll
-        status_message_id: id of the status message for the event
+        poll_message_id: id of the message holding the poll, needed to stop it; 0 for an event
+            that predates it being stored
+        status_message_id: id of the status message for the event, 0 while sending it has failed
         data: EventData grouping event_date, start_time, num_slots
-        completed: whether the event is complete (date has passed or was cancelled)
+        completed: whether the event is closed for votes, for whichever reason: its date has
+            passed, or it was cancelled or replaced
+        cancelled: whether the group called the event off with /cancelevent
+        replaced: whether /updateevent superseded the event with a new poll. A replaced event
+            has already left Chat.events, so nothing that reads history needs to check this
         user_streaks: response streak per user id - consecutive most-recent events answered
         user_played_streaks: played streak per user id - consecutive most-recent events in
             which the user picked an actual time slot; this is what the status message stars
@@ -67,16 +75,17 @@ class Event:
             celebrated once per event, even when the slot drops below and climbs back
     """
 
-    def __init__(self, chat_id: int, poll: Poll, data: EventData) -> None:
+    def __init__(self, chat_id: int, poll: Poll, data: EventData, poll_message_id: int = 0) -> None:
         self.chat_id = chat_id
         self.poll = poll
         self.poll_id = poll.id
         self.poll_answers: Dict[User, PollAnswer] = {}
-        self.first_answer: Optional[User] = None
+        self.poll_message_id = poll_message_id
         self.status_message_id = 0
         self.data: EventData = data
         self.completed: bool = False
         self.cancelled: bool = False
+        self.replaced: bool = False
         self.user_streaks: Dict[int, int] = {}
         self.user_played_streaks: Dict[int, int] = {}
         self.cs2_played: Dict[int, bool] = {}
@@ -128,6 +137,11 @@ class Event:
             self.completed = True
         if not hasattr(self, "cancelled"):
             self.cancelled = False
+        # Neither needs a branch of its own; plain defaults keep this method short.
+        self.__dict__.setdefault("replaced", False)
+        self.__dict__.setdefault("poll_message_id", 0)
+        # Replaced by the first_voter property, which reads poll_answers.
+        self.__dict__.pop("first_answer", None)
         if not hasattr(self, "user_streaks"):
             self.user_streaks = {}
         if not hasattr(self, "user_played_streaks"):
@@ -170,19 +184,57 @@ class Event:
 
     @log.method
     async def update_status_message(self, bot: Bot, unverified: Collection[int] = ()) -> None:
-        """Update status message for the event poll. unverified user ids get the 🔞 badge."""
-        chat_member_count = await bot.get_chat_member_count(self.chat_id)
-        await bot.edit_message_text(
-            chat_id=self.chat_id,
-            message_id=self.status_message_id,
-            text=self._create_status_message_text(chat_member_count, unverified),
-            parse_mode=ParseMode.MARKDOWN_V2,
-        )
+        """Update status message for the event poll. unverified user ids get the 🔞 badge.
+
+        If sending the message failed when the event was created, an open event gets it now
+        instead, without a sound. Never raises a TelegramError: the message is redrawn on the
+        next vote anyway, and a failed edit must not stop what the caller does next.
+        """
+        try:
+            if self.status_message_id:
+                chat_member_count = await bot.get_chat_member_count(self.chat_id)
+                await bot.edit_message_text(
+                    chat_id=self.chat_id,
+                    message_id=self.status_message_id,
+                    text=self._create_status_message_text(chat_member_count, unverified),
+                    parse_mode=ParseMode.MARKDOWN_V2,
+                )
+            elif not self.completed:
+                await self.send_status_message(bot, unverified, disable_notification=True)
+                _logger.info("Sent the missing status message for poll_id=%s", self.poll_id)
+        except TelegramError as e:
+            if "message is not modified" in str(e).lower():
+                _logger.debug("Status message for poll_id=%s is already up to date", self.poll_id)
+                return
+            _logger.warning(
+                "Failed to update status message for chat_id=%s poll_id=%s: %s", self.chat_id, self.poll_id, e
+            )
 
     @log.method
     def mark_complete(self) -> None:
-        """Mark this event as completed (date has passed or was cancelled)"""
+        """Mark this event as completed: its date has passed"""
         self.completed = True
+
+    @log.method
+    def mark_cancelled(self) -> None:
+        """Mark this event as called off, which also closes it"""
+        self.cancelled = True
+        self.completed = True
+
+    @log.method
+    def mark_replaced(self) -> None:
+        """Mark this event as superseded by a new poll, which also closes it"""
+        self.replaced = True
+        self.completed = True
+
+    @property
+    def first_voter(self) -> Optional[User]:
+        """The first user in line who still has a vote on this poll, or None.
+
+        poll_answers keeps the order of everyone's first vote, so changing a vote keeps the
+        place in line, and pulling it for good passes the place on.
+        """
+        return next((user for user, answer in self.poll_answers.items() if answer.option_ids), None)
 
     @log.method
     def update_cs2_progress(self, message_id: int, played_user_ids: Set[int]) -> None:
@@ -224,19 +276,26 @@ class Event:
             # The badge is an emoji, which needs no MarkdownV2 escaping.
             return badged(user.mention_markdown_v2(), user.id in unverified)
 
-        if self.completed:
+        if self.replaced:
+            message = "*__Event replaced, vote in the new poll\\!__*\n"
+        elif self.cancelled:
+            message = "*__Event cancelled__*\n"
+        elif self.completed:
             message = "*__Event complete\\!__*\n"
         else:
-            # total minus (voters + 'me, the bot')
-            no_vote_count = chat_member_count - (self.poll.total_voter_count + 1)
+            # total minus (voters + 'me, the bot'). Voters who have left the group still count
+            # as voters, hence the floor.
+            no_vote_count = max(0, chat_member_count - (self.poll.total_voter_count + 1))
             message = f"*__Currently {no_vote_count} non\\-voting infidels\\!__*\n"
 
-        if self.first_answer:
+        first_voter = self.first_voter
+        if first_voter:
             message += "\n*Honerable mention, first newb to the poll box:* "
-            message += f"{mention(self.first_answer)}\n"
+            message += f"{mention(first_voter)}\n"
 
         for i, option in enumerate(self.poll.options):
-            message += f"\n*{escape_markdown(option.text, version=2)} \\({option.voter_count}\\)*"
+            votes = escape_markdown(self._vote_count_text(i, option.voter_count), version=2)
+            message += f"\n*{escape_markdown(option.text, version=2)} {votes}*"
             for user, answer in self.poll_answers.items():
                 if i in answer.option_ids:
                     # The star is the played streak (consecutive events with an actual slot
@@ -247,6 +306,15 @@ class Event:
             message += "\n"
 
         return message
+
+    def _vote_count_text(self, option_index: int, votes: int) -> str:
+        """An option's vote count: "(3/5)" for a slot short of a full stack, "(6) ✅" for a full one.
+
+        No-op and Maybe Baby are not slots, so they get the plain count.
+        """
+        if option_index >= self.num_slots:
+            return f"({votes})"
+        return f"({votes}) ✅" if votes >= FULL_STACK else f"({votes}/{FULL_STACK})"
 
     def has_full_stack(self, stack_size: int) -> bool:
         """True when at least one time slot has stack_size votes or more."""
@@ -293,9 +361,6 @@ class Event:
         if poll_answer.user is None:
             _logger.warning("Attempted to update answer for user with None ID")
             return
-
-        if self.first_answer is None:
-            self.first_answer = poll_answer.user
 
         self.poll_answers[poll_answer.user] = poll_answer
         _logger.debug("%s", self)

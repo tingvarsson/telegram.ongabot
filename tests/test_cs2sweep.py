@@ -382,6 +382,7 @@ class CompletePastEventsSchedulesSweepTest(unittest.IsolatedAsyncioTestCase):
         context = MagicMock()
         context.bot_data.chats = {123: chat}
         context.bot.send_message = AsyncMock()
+        context.bot.stop_poll = AsyncMock()
         return context
 
     async def test_schedules_a_sweep_for_a_newly_completed_event(self):

@@ -81,6 +81,7 @@ class EventPollAnswerStreakTest(unittest.IsolatedAsyncioTestCase):
 
     def _make_event(self, chat_id=1, num_slots=5):
         event = MagicMock()
+        event.completed = False
         event.chat_id = chat_id
         event.num_slots = num_slots
         event.user_streaks = {}
@@ -189,6 +190,7 @@ class EventPollAnswerPlayedStreakTest(unittest.IsolatedAsyncioTestCase):
 
     def _make_event(self, chat_id=1, num_slots=5):
         event = MagicMock()
+        event.completed = False
         event.chat_id = chat_id
         event.num_slots = num_slots
         event.user_streaks = {}
@@ -288,6 +290,7 @@ class EventPollAnswerReplyTest(unittest.IsolatedAsyncioTestCase):
 
     def _make_event(self, chat_id=1, num_slots=5):
         event = MagicMock()
+        event.completed = False
         event.chat_id = chat_id
         event.num_slots = num_slots
         event.user_streaks = {}
@@ -438,20 +441,21 @@ class EventPollAnswerReplyTest(unittest.IsolatedAsyncioTestCase):
         event.update_status_message.assert_awaited_once_with(context.bot, unverified={42: "Will"})
 
 
-class EventPollAnswerVerificationPollTest(unittest.IsolatedAsyncioTestCase):
-    """Answers to /unverify and /verify polls reach this handler too, and are ignored quietly."""
-
-    async def test_verification_poll_is_ignored_without_an_error(self):
+class EventPollAnswerClosedEventTest(unittest.IsolatedAsyncioTestCase):
+    async def test_a_vote_on_a_closed_event_is_ignored(self):
+        """If stopping the poll failed it is still open in Telegram, but the recap is final."""
+        user_data = UserData()
+        event = MagicMock(completed=True, chat_id=1)
+        context = _make_context(user_data, event)
         update = MagicMock()
-        update.poll_answer.poll_id = "vote1"
-        context = MagicMock()
-        context.bot_data.get_event.return_value = None
-        context.bot_data.is_verification_poll.return_value = True
+        update.poll_answer.poll_id = "poll1"
+        update.poll_answer.option_ids = (0,)
 
-        with self.assertNoLogs(level="ERROR"):
-            await callback(update, context)
+        await callback(update, context)
 
-        context.bot_data.is_verification_poll.assert_called_once_with("vote1")
+        event.update_answer.assert_not_called()
+        event.update_status_message.assert_not_awaited()
+        self.assertIsNone(user_data.get_poll_answer("poll1"))
         context.bot.send_message.assert_not_called()
 
 
