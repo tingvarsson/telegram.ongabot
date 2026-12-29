@@ -119,6 +119,13 @@ SCHEDULE = CommandInfo(
     menu_description="Schedule weekly polls [trigger_on=..] [day=..] [time=..] [slots=..]",
 )
 
+VIEWSCHEDULE = CommandInfo(
+    command="viewschedule",
+    brief="/viewschedule - Show the current weekly schedule",
+    usage="/viewschedule",
+    menu_description="Show the current weekly schedule",
+)
+
 RESCHEDULE = CommandInfo(
     command="reschedule",
     brief="/reschedule [trigger_on=<weekday>] [day=<weekday>] [time=<HH:MM>] [slots=<n>] - Update the weekly schedule",
@@ -339,6 +346,7 @@ ALL_COMMANDS = [
     CANCELEVENT,
     UPDATEEVENT,
     SCHEDULE,
+    VIEWSCHEDULE,
     RESCHEDULE,
     DESCHEDULE,
     TIMEZONE,

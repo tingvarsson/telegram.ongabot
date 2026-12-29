@@ -15,6 +15,7 @@ Commandments:
 /cancelevent [<date|weekday>] - Cancel an active event
 /updateevent [target_date=<date|weekday>] [day=<date|weekday>] [time=<HH:MM>] [slots=<n>] - Update an active event
 /schedule [trigger_on=<weekday>] [day=<weekday>] [time=<HH:MM>] [slots=<n>] - Schedule weekly poll creation (defaults: sunday → wednesday, 18:30, 5 slots)
+/viewschedule - Show the current weekly schedule
 /reschedule [trigger_on=<weekday>] [day=<weekday>] [time=<HH:MM>] [slots=<n>] - Update the weekly schedule
 /deschedule - Remove the weekly schedule
 /timezone [<zone>|default] - Show or set the chat's timezone

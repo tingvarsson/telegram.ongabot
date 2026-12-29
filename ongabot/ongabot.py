@@ -53,6 +53,7 @@ from handler import UnverifyCommandHandler
 from handler import UpdateEventCommandHandler
 from handler import UpdateLoggingHandler
 from handler import VerifyCommandHandler
+from handler import ViewScheduleCommandHandler
 from healthcheck import HEARTBEAT_INTERVAL, clear_heartbeat, heartbeat_path, write_heartbeat
 from poke import schedule_todays_pokes_callback
 from userdata import UserData
@@ -690,6 +691,7 @@ def register_handlers(application: Application) -> None:
     application.add_handler(EventPollHandler())
     application.add_handler(EventPollAnswerHandler())
     application.add_handler(ScheduleCommandHandler())
+    application.add_handler(ViewScheduleCommandHandler())
     application.add_handler(DeScheduleCommandHandler())
     application.add_handler(TimezoneCommandHandler())
     application.add_handler(UpdateEventCommandHandler())

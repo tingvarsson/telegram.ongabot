@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `/viewschedule` shows the weekly poll and event times in the chat's timezone, along with
+  the number of slots.
+
 ## [1.16.0] - 2026-12-20
 
 ### Added

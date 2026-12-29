@@ -29,6 +29,7 @@ from .unlinksteamcommandhandler import UnLinkSteamCommandHandler
 from .updateeventcommandhandler import UpdateEventCommandHandler
 from .updatelogginghandler import UpdateLoggingHandler
 from .verifycommandhandler import UnverifyCommandHandler, VerifyCommandHandler
+from .viewschedulecommandhandler import ViewScheduleCommandHandler
 
 __all__ = (
     "AuthorizationHandler",
@@ -61,4 +62,5 @@ __all__ = (
     "UpdateEventCommandHandler",
     "UpdateLoggingHandler",
     "VerifyCommandHandler",
+    "ViewScheduleCommandHandler",
 )
