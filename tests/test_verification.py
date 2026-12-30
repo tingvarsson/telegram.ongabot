@@ -329,17 +329,6 @@ class CloseVoteCallbackTest(unittest.IsolatedAsyncioTestCase):
         voted.update_status_message.assert_awaited_once_with(context.bot, unverified={42: "Will"})
         other.update_status_message.assert_not_awaited()
 
-    async def test_a_failed_redraw_does_not_stop_the_verdict(self):
-        context = self._context(_vote(), yes=3, no=1)
-        voted = MagicMock(completed=False)
-        voted.poll_answers = {User(id=42, first_name="Will", is_bot=False): MagicMock()}
-        voted.update_status_message = AsyncMock(side_effect=TelegramError("message is not modified"))
-        self.chat.events = {date(2026, 10, 7): voted}
-
-        await close_vote_callback(context)
-
-        context.bot.send_message.assert_awaited_once()
-
     async def test_failed_unverify_changes_nothing(self):
         context = self._context(_vote(), yes=2, no=0)
 

@@ -22,17 +22,20 @@ class EventPollCallbackNoneEventTest(unittest.IsolatedAsyncioTestCase):
         context.bot_data.get_event.assert_called_once_with("unknown_poll_id")
         context.bot.send_message.assert_not_called()
 
-    async def test_verification_poll_is_ignored_without_an_error(self):
-        update = MagicMock()
-        update.poll.id = "vote1"
+
+class EventPollClosedEventTest(unittest.IsolatedAsyncioTestCase):
+    async def test_an_update_for_a_closed_event_changes_nothing(self):
+        """Stopping a poll makes Telegram send one last update."""
+        event = _open_event([5, 0, 0])
+        event.mark_complete()
+        before = event.poll
         context = MagicMock()
-        context.bot_data.get_event.return_value = None
-        context.bot_data.is_verification_poll.return_value = True
+        context.bot_data.get_event.return_value = event
 
-        with self.assertNoLogs(level="ERROR"):
-            await callback(update, context)
+        await callback(MagicMock(), context)
 
-        context.bot_data.is_verification_poll.assert_called_once_with("vote1")
+        self.assertIs(event.poll, before)
+        event.update_status_message.assert_not_awaited()
 
 
 class EventPollCallbackUnverifiedBadgeTest(unittest.IsolatedAsyncioTestCase):
@@ -40,6 +43,7 @@ class EventPollCallbackUnverifiedBadgeTest(unittest.IsolatedAsyncioTestCase):
         update = MagicMock()
         context = MagicMock()
         event = context.bot_data.get_event.return_value
+        event.completed = False
         event.update_status_message = AsyncMock()
         event.claim_stack_celebration.return_value = None
         context.bot_data.get_chat.return_value.unverified = {42: "Will"}
@@ -88,7 +92,7 @@ class EventPollStackCelebrationTest(unittest.IsolatedAsyncioTestCase):
         await self._vote(event)
 
         self.send.assert_awaited_once()
-        self.assertEqual(self.send.call_args.args[2], "🎉 Five-stack at 19.10!")
+        self.assertEqual(self.send.call_args.args[2], "🎉 Full stack at 19.10!")
         self.assertEqual(self.send.call_args.kwargs["reply_parameters"].message_id, 77)
         self.assertTrue(event.stack_celebrated)
         event.update_status_message.assert_awaited()

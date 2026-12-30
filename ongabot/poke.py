@@ -1,7 +1,7 @@
 """Poke the regulars who have not voted yet, on the morning of an event that is short a stack.
 
 POKE_LEAD_HOURS before an event starts, but not before quiet hours end on the event day, if no
-time slot has a full five-stack yet, the bot posts one message that @-mentions everyone who
+time slot has a full stack yet, the bot posts one message that @-mentions everyone who
 voted in one of the chat's recent polls but not in this one. The Bot API cannot list a group's
 members, so "recent voters" is the closest thing to the group's roster the bot has.
 

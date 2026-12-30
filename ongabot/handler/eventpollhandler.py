@@ -28,11 +28,12 @@ async def callback(update: Update, context: CallbackContext) -> None:
 
     event = context.bot_data.get_event(update.poll.id)
     if event is None:
-        if context.bot_data.is_verification_poll(update.poll.id):
-            # /unverify and /verify polls are tallied when they close, see verification.py.
-            _logger.debug("Ignoring poll update for verification poll_id=%s", update.poll.id)
-        else:
-            _logger.error("Received poll update for unknown poll_id=%s", update.poll.id)
+        # Not an event poll, or an unknown one; get_event has logged which.
+        return
+    if event.completed:
+        # Stopping a poll sends one last update, and stopping it can fail and leave it open. A
+        # closed event is history either way: nothing that arrives now may change it.
+        _logger.debug("Ignoring update for closed event poll_id=%s", update.poll.id)
         return
     event.update_poll(update.poll)
     chat = context.bot_data.get_chat(event.chat_id)

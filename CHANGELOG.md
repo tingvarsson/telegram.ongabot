@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The status message shows how close each time slot is to a full stack: `18.30 (3/5)`, and
+  `19.10 (6) ✅` once it has five votes.
+
+### Changed
+
+- An event's poll closes at midnight after the event, right before the points recap, so the
+  recap is final. Votes on a finished event no longer count.
+- `/cancelevent` closes the poll at once, and the status message says the event is cancelled.
+- `/updateevent` posts the new poll first, then closes the old one, marks it as replaced and tags
+  everyone who had voted so they can vote again. If the new poll can't be posted, the event stays
+  as it was.
+- `/newevent` and `/updateevent` can reuse the date of a cancelled event without `force=true`,
+  but never the date of an event that has been played.
+- The "first newb to the poll box" mention and its bonus point pass to the next voter in line
+  when the first one pulls their vote. This also applies to past events.
+- The recap and the GIF captions say "full stack" for five votes on a time slot.
+- The bot makes its database file readable by its own user only.
+
+### Fixed
+
+- A status message that could not be posted with its poll is posted on the next vote, and a
+  failed status update no longer swallows the reply to a vote.
+- CS2 results are no longer posted for an event that was cancelled that evening.
+- `/updateevent` on the day of an event no longer makes the bot poke everyone a second time.
+- The number of non-voting infidels can't go below zero.
+- Messages about a date that is already taken no longer show stray backticks.
+
 ## [1.16.0] - 2026-12-20
 
 ### Added

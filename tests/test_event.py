@@ -2,10 +2,13 @@ import unittest
 from datetime import date, time
 from unittest.mock import AsyncMock, MagicMock
 
-from telegram import User
+from telegram import PollAnswer, User
+from telegram.error import BadRequest, TelegramError
 
 from ongabot.event import Event
 from ongabot.eventdata import EventData
+from tests import message_fixtures
+from tests.telegram_markup import check_markdown_v2
 
 
 def _make_old_state(poll_question: str, poll_id: str = "test_poll_id") -> dict:
@@ -100,6 +103,8 @@ class EventSetStateDefaultsTest(unittest.TestCase):
         self.assertFalse(event.cancelled)
         self.assertEqual(event.user_streaks, {})
         self.assertEqual(event.user_played_streaks, {})
+        self.assertFalse(event.replaced)
+        self.assertEqual(event.poll_message_id, 0)
 
     def test_user_played_streaks_defaults_to_empty_when_absent(self):
         # Events pickled before the played streak existed still carry user_streaks.
@@ -196,9 +201,8 @@ class EventStatusMessageUnverifiedBadgeTest(unittest.TestCase):
     def setUp(self):
         self.user = User(id=42, first_name="Alice", is_bot=False)
 
-    def test_unverified_voter_and_first_answer_get_the_badge(self):
+    def test_unverified_voter_and_first_voter_get_the_badge(self):
         event = _make_event_with_answer(self.user, [0])
-        event.first_answer = self.user
 
         message = event._create_status_message_text(5, unverified={42: "Alice"})
 
@@ -208,6 +212,85 @@ class EventStatusMessageUnverifiedBadgeTest(unittest.TestCase):
         event = _make_event_with_answer(self.user, [0])
 
         self.assertNotIn("🔞", event._create_status_message_text(5, unverified={7: "Bob"}))
+
+
+class EventFirstVoterTest(unittest.TestCase):
+    def setUp(self):
+        self.alice, self.bob = (User(id=i, first_name=name, is_bot=False) for i, name in ((1, "Alice"), (2, "Bob")))
+        self.event = _make_event_with_answer(self.alice, [])
+        self.event.poll_answers = {}
+
+    def _vote(self, user, *option_ids):
+        self.event.update_answer(PollAnswer("p1", option_ids, user, option_persistent_ids=option_ids))
+
+    def test_nobody_without_votes(self):
+        self.assertIsNone(self.event.first_voter)
+
+    def test_changing_a_vote_keeps_the_place(self):
+        self._vote(self.alice, 0)
+        self._vote(self.bob, 0)
+        self._vote(self.alice)
+        self._vote(self.alice, 1)
+        self.assertEqual(self.event.first_voter, self.alice)
+
+    def test_a_pulled_vote_passes_the_place_on(self):
+        self._vote(self.alice, 0)
+        self._vote(self.bob, 0)
+        self._vote(self.alice)
+        self.assertEqual(self.event.first_voter, self.bob)
+        self._vote(self.bob)
+        self.assertIsNone(self.event.first_voter)
+
+
+class EventVoteCountTest(unittest.TestCase):
+    def _text(self, votes, member_count=9):
+        event = message_fixtures.event(date(2026, 6, 3), [], [])
+        event.completed = False
+        for option, count in zip(event.poll.options, votes):
+            option.voter_count = count
+        event.poll.total_voter_count = max(votes)
+        return check_markdown_v2(event._create_status_message_text(member_count))
+
+    def test_slots_count_towards_a_full_stack_and_other_options_do_not(self):
+        text = self._text([3, 5, 6, 5, 2])
+        for expected in ("18.30 (3/5)\n", "19.10 (5) ✅\n", "19.50 (6) ✅\n", "No-op (5)\n", "Maybe Baby </3 (2)\n"):
+            self.assertIn(expected, text + "\n")
+
+    def test_the_infidel_count_is_never_negative(self):
+        """Voters who left the group still count as voters."""
+        self.assertIn("Currently 0 non-voting infidels", self._text([5, 0, 0, 0, 0], member_count=3))
+
+
+class EventUpdateStatusMessageTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.event = _make_event_with_answer(User(id=42, first_name="Alice", is_bot=False), [0])
+        self.bot = AsyncMock()
+        self.bot.get_chat_member_count.return_value = 5
+        self.bot.send_message.return_value = MagicMock(message_id=77)
+
+    async def test_a_status_message_that_was_never_sent_is_sent_silently(self):
+        await self.event.update_status_message(self.bot)
+
+        self.assertEqual(self.event.status_message_id, 77)
+        self.assertIs(self.bot.send_message.call_args.kwargs["disable_notification"], True)
+        self.bot.edit_message_text.assert_not_awaited()
+
+    async def test_a_closed_event_gets_no_new_status_message(self):
+        self.event.mark_complete()
+        await self.event.update_status_message(self.bot)
+        self.bot.send_message.assert_not_awaited()
+
+    async def test_a_failed_edit_is_logged_and_not_raised(self):
+        self.event.status_message_id = 77
+        self.bot.edit_message_text.side_effect = TelegramError("Flood control exceeded")
+        with self.assertLogs("ongabot.event", level="WARNING"):
+            await self.event.update_status_message(self.bot)
+
+    async def test_an_unchanged_message_is_no_warning(self):
+        self.event.status_message_id = 77
+        self.bot.edit_message_text.side_effect = BadRequest("Message is not modified: same content")
+        with self.assertNoLogs(level="WARNING"):
+            await self.event.update_status_message(self.bot)
 
 
 class EventSendStatusMessageTest(unittest.IsolatedAsyncioTestCase):

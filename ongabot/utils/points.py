@@ -5,7 +5,7 @@ the contribution that being the fifth person who made the game happen is. Banger
 weight each vote by how much it actually mattered:
 
 * marginal impact - a bonus for picking the winning slot, worth most when that slot only
-  just reached quorum, plus an extra "rescue" when it landed on quorum exactly;
+  just reached a full stack, plus an extra "rescue" when it landed on one exactly;
 * diminishing returns - the flex bonus grows with the square root of the slots picked, so
   picking all five is not worth five times picking one;
 * scarcity - a rarity bonus for propping up the slots the chat usually ignores.
@@ -25,16 +25,13 @@ from telegram import User
 from telegram.helpers import escape_markdown
 
 from chat import Chat
-from event import Event
+from event import FULL_STACK, Event
 from utils.codeblock import pad_for_phone
 from utils.statistics import NO_OP_TEXT, display_names, format_name_cell, group_slot_texts
 from verification import unverified_footer
 
 _logger = logging.getLogger(__name__)
 
-# Players needed on one slot for the event to actually go ahead. Clutch and rescue hinge on
-# this: it is the line that makes a vote decisive.
-QUORUM = 5
 # The rolling window behind the Form column.
 FORM_EVENT_COUNT = 20
 
@@ -49,8 +46,8 @@ POINTS_NO_OP = 0.5  # extra for an honest No-op: telling the group beats ghostin
 POINTS_BOOTED = 3.0  # picked at least one real time slot
 POINTS_FLEX = 2.0  # coefficient of the 2*(sqrt(k)-1) diminishing-returns flex curve
 POINTS_RARITY = 1.5  # full value for a pick on the chat's least popular slot
-POINTS_CLUTCH = 6.0  # scaled by QUORUM/V, so a bare-quorum winning slot pays full value
-POINTS_RESCUE = 3.0  # extra when the winning slot landed on quorum exactly
+POINTS_CLUTCH = 6.0  # scaled by FULL_STACK/V, so a bare full stack pays full value
+POINTS_RESCUE = 3.0  # extra when the winning slot landed on a full stack exactly
 POINTS_TRAILBLAZER = 1.0  # first to answer the poll
 
 
@@ -157,7 +154,7 @@ def compute_event_outcome(event: Event) -> EventOutcome:
     # list.index returns the first maximum, which is the earliest slot: the tie-break rule.
     winning_slot = counts.index(max(counts))
     votes = counts[winning_slot]
-    return EventOutcome(event.event_date, texts, tuple(counts), winning_slot, votes, votes >= QUORUM)
+    return EventOutcome(event.event_date, texts, tuple(counts), winning_slot, votes, votes >= FULL_STACK)
 
 
 def _slot_rarity(events: Sequence[Event]) -> Tuple[Dict[str, str], Dict[str, float]]:
@@ -206,6 +203,7 @@ def score_event(
 ) -> Dict[int, EventScore]:
     """Score every user who answered this event's poll. Retracted votes and ghosts score nothing."""
     texts = outcome.slot_texts
+    first_voter = event.first_voter
     scores: Dict[int, EventScore] = {}
     for user, answer in event.poll_answers.items():
         if not answer.option_ids:
@@ -221,10 +219,10 @@ def score_event(
             score.flex = POINTS_FLEX * (math.sqrt(len(picked_slots)) - 1)
             score.rarity = sum(rarity.get(label_of.get(texts[i], texts[i]), 0.0) for i in picked_slots)
             if outcome.went_ahead and outcome.winning_slot in picked_slots:
-                score.clutch = POINTS_CLUTCH * QUORUM / outcome.votes
-                if outcome.votes == QUORUM:
+                score.clutch = POINTS_CLUTCH * FULL_STACK / outcome.votes
+                if outcome.votes == FULL_STACK:
                     score.rescue = POINTS_RESCUE
-        if event.first_answer is not None and event.first_answer.id == user.id:
+        if first_voter is not None and first_voter.id == user.id:
             score.trailblazer = POINTS_TRAILBLAZER
         scores[user.id] = score
     return scores
@@ -438,9 +436,9 @@ def _recap_headline(outcome: EventOutcome) -> str:
     if outcome.winning_text is None:
         return escape_markdown("Nobody picked a slot - no points on the table.", version=2)
     if outcome.went_ahead:
-        return escape_markdown(f"{outcome.winning_text} took it with {outcome.votes} - quorum met!", version=2)
+        return escape_markdown(f"{outcome.winning_text} took it with {outcome.votes} - full stack!", version=2)
     return escape_markdown(
-        f"{outcome.winning_text} led with {outcome.votes} - {QUORUM} needed, no game.",
+        f"{outcome.winning_text} led with {outcome.votes} - {FULL_STACK} needed, no game.",
         version=2,
     )
 
@@ -501,8 +499,6 @@ def render_leaderboard_message(chat: Chat) -> str:
 def render_event_recap_message(chat: Chat, event: Event) -> str:
     """Compute Banger Points fresh and render the post-event recap for one event.
 
-    The recap is a snapshot at completion time: polls are never closed, so a late vote can
-    still change this event's points afterwards. /leaderboard recomputes live and is the
-    source of truth.
+    Call it once the event is closed, so no later vote can change the points it reports.
     """
     return format_event_recap(compute_points(chat), event, _previous_result(chat, event))

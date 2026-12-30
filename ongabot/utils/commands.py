@@ -46,22 +46,20 @@ ONGA = CommandInfo(
 
 NEWEVENT = CommandInfo(
     command="newevent",
-    brief="/newevent [day=<date|weekday>] [time=<HH:MM>] [slots=<n>] [force=true] - "
+    brief="/newevent [day=<date|weekday>] [time=<HH:MM>] [slots=<n>] - "
     "Create a new event poll (defaults: wednesday, 18:30, 5 slots)",
     usage=(
-        "Usage: /newevent [day=<date|weekday>] [time=<HH:MM>] [slots=<n>] [force=true]\n"
+        "Usage: /newevent [day=<date|weekday>] [time=<HH:MM>] [slots=<n>]\n"
         "  day: weekday name (next occurrence), YYYY-MM-DD, or dd.mm.yyyy (default: wednesday)\n"
         "  time: start time of first slot, e.g. 18:30 (default: 18:30)\n"
         "  slots: number of 40-min time slots (default: 5)\n"
-        "  force: set to true to replace a cancelled event on the same date\n"
         "  Times are in the chat's timezone (see /timezone).\n\n"
         "Examples:\n"
         "  /newevent\n"
         "  /newevent day=friday\n"
-        "  /newevent day=friday time=19:00 slots=3\n"
-        "  /newevent day=friday force=true"
+        "  /newevent day=friday time=19:00 slots=3"
     ),
-    menu_description="Create event poll [day=..] [time=..] [slots=..] [force=..]",
+    menu_description="Create event poll [day=..] [time=..] [slots=..]",
 )
 
 CANCELEVENT = CommandInfo(
@@ -85,7 +83,7 @@ UPDATEEVENT = CommandInfo(
     " - Update an active event",
     usage=(
         "Usage: /updateevent [target_date=<date|weekday>] [day=<date|weekday>] [time=<HH:MM>] [slots=<n>]\n"
-        "  Unspecified args are unchanged.\n"
+        "  Unspecified args are unchanged. Posts a new poll and closes the old one, so everyone votes again.\n"
         "  target_date: select event by its current date (required if multiple events are active)\n"
         "  day: new event date — weekday name (next occurrence), YYYY-MM-DD, or dd.mm.yyyy\n"
         "  time: new start time, e.g. 20:00\n"
@@ -283,7 +281,7 @@ GIFS = CommandInfo(
     usage=(
         "Usage: /gifs [on|off]\n"
         "  No argument: show whether GIFs are on in this chat.\n"
-        "  on: add a GIF to the big moments - a full five-stack,\n"
+        "  on: add a GIF to the big moments - a full stack,\n"
         "  bails and comebacks, the CS2 night's verdict and the\n"
         "  game-day poke. On by default.\n"
         "  off: no GIFs - the moments go out as plain text,\n"

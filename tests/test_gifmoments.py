@@ -100,7 +100,7 @@ class SwingGateTest(unittest.TestCase):
 
 class StackTextTest(unittest.TestCase):
     def test_names_the_slot(self):
-        self.assertEqual(moments.stack_full_text("19.10"), "🎉 Five-stack at 19.10!")
+        self.assertEqual(moments.stack_full_text("19.10"), "🎉 Full stack at 19.10!")
 
 
 class Cs2VerdictTest(unittest.TestCase):
@@ -151,7 +151,7 @@ class SendStackCelebrationTest(unittest.IsolatedAsyncioTestCase):
             await moments.send_stack_celebration(bot, chat, "poll", "19.10")
 
         args, kwargs = send.call_args
-        self.assertEqual(args, (bot, chat, "🎉 Five-stack at 19.10!", Mood.STACK_FULL))
+        self.assertEqual(args, (bot, chat, "🎉 Full stack at 19.10!", Mood.STACK_FULL))
         self.assertEqual(kwargs["reply_parameters"].message_id, 55)
 
     async def test_no_reply_once_the_poll_is_unpinned(self):

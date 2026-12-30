@@ -90,6 +90,9 @@ class BotData:
         if self.is_verification_poll(poll_id):
             _logger.debug("poll_id=%s is a verification vote, not an event", poll_id)
             return None
+        if any(poll_id in chat.replaced_polls for chat in self.chats.values()):
+            _logger.debug("poll_id=%s belongs to an event that was replaced", poll_id)
+            return None
         _logger.error("Event with poll_id=%s doesn't exist in BotData!", poll_id)
         return None
 

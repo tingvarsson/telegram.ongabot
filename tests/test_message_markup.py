@@ -16,6 +16,7 @@ from ongabot import ongabot, poke, quips, shrink
 from ongabot.chat import Chat
 from ongabot.cs2.format import format_session
 from ongabot.handler import timezonecommandhandler
+from ongabot.handler.updateeventcommandhandler import render_vote_again_message
 from ongabot.cs2.patchnotesformat import render_patch_notes_html
 from ongabot.cs2.steamnews import SteamNewsItem
 from ongabot.utils import helper
@@ -79,10 +80,15 @@ class MarkdownV2BuildersTest(unittest.TestCase):
         self.latest = message_fixtures.latest_event(self.chat)
 
     def test_poll_status_message(self):
-        for completed in (False, True):
-            with self.subTest(completed=completed):
-                self.latest.completed = completed
+        for state in ("open", "completed", "cancelled", "replaced"):
+            with self.subTest(state=state):
+                self.latest.completed = state != "open"
+                self.latest.cancelled = state == "cancelled"
+                self.latest.replaced = state == "replaced"
                 check_markdown_v2(self.latest._create_status_message_text(chat_member_count=9))
+
+    def test_vote_again_message(self):
+        check_markdown_v2(render_vote_again_message(self.latest, message_fixtures.users()))
 
     def test_statistics_for_every_sort(self):
         for column in SORT_COLUMNS:

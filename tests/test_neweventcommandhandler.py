@@ -10,40 +10,31 @@ TODAY = date(2026, 10, 4)
 
 
 class NewEventForceArgTest(unittest.TestCase):
-    def test_force_true_parsed(self):
-        data, force = _parse_args(["force=true"], TODAY)
-        self.assertTrue(force)
-
-    def test_force_false_parsed(self):
-        data, force = _parse_args(["force=false"], TODAY)
-        self.assertFalse(force)
-
-    def test_force_defaults_to_false(self):
-        data, force = _parse_args([], TODAY)
-        self.assertFalse(force)
-
-    def test_force_with_other_args(self):
-        data, force = _parse_args(["day=friday", "force=true"], TODAY)
-        self.assertTrue(force)
+    def test_the_retired_force_arg_is_accepted_and_changes_nothing(self):
+        for value in ("true", "false"):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    vars(_parse_args(["day=friday", f"force={value}"], TODAY)), vars(_parse_args(["day=friday"], TODAY))
+                )
 
 
 class NewEventDateArgTest(unittest.TestCase):
     def test_defaults_to_the_coming_wednesday_from_today(self):
-        data, _ = _parse_args([], TODAY)
+        data = _parse_args([], TODAY)
         self.assertEqual(data.event_date, date(2026, 10, 7))
 
     def test_weekday_counts_from_today(self):
-        data, _ = _parse_args(["day=friday"], TODAY)
+        data = _parse_args(["day=friday"], TODAY)
         self.assertEqual(data.event_date, date(2026, 10, 9))
 
 
-class NewEventForcePassthroughTest(unittest.IsolatedAsyncioTestCase):
-    async def test_force_true_passed_to_create_event(self):
+class NewEventCallbackTest(unittest.IsolatedAsyncioTestCase):
+    async def test_may_take_over_a_cancelled_date(self):
         update = MagicMock()
         update.message = MagicMock()
         update.effective_chat.id = 42
         context = MagicMock()
-        context.args = ["force=true"]
+        context.args = []
         context.bot_data.get_chat.return_value = Chat(42)
 
         mock_create = AsyncMock(return_value=None)
@@ -51,8 +42,7 @@ class NewEventForcePassthroughTest(unittest.IsolatedAsyncioTestCase):
             await callback(update, context)
 
         mock_create.assert_called_once()
-        _call_kwargs = mock_create.call_args[1]
-        self.assertTrue(_call_kwargs.get("force", False))
+        self.assertIs(mock_create.call_args.kwargs["take_cancelled_date"], True)
 
 
 if __name__ == "__main__":

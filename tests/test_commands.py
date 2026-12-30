@@ -42,8 +42,9 @@ def _registered_commands():
 
 
 class NeweventMenuDescriptionTest(unittest.TestCase):
-    def test_menu_description_includes_force_arg(self):
-        self.assertIn("force", NEWEVENT.menu_description)
+    def test_the_retired_force_arg_is_not_advertised(self):
+        for text in (NEWEVENT.brief, NEWEVENT.usage, NEWEVENT.menu_description):
+            self.assertNotIn("force", text)
 
 
 class CommandInfoMenuDescriptionTest(unittest.TestCase):

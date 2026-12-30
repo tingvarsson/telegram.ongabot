@@ -2,6 +2,7 @@
 
 import logging
 from datetime import date, datetime, time, timedelta
+from typing import Optional
 
 from telegram.error import TelegramError
 from telegram.ext import CallbackContext
@@ -40,34 +41,53 @@ async def create_event_callback(context: CallbackContext) -> None:
     await create_event(context, context.job.chat_id, chat.event_job.to_event_data(today))
 
 
+def date_conflict(
+    chat: Chat, event_date: date, take_cancelled_date: bool, replaces: Optional[Event] = None
+) -> Optional[str]:
+    """Why chat can't get a new event on event_date, as a message for the chat, or None if it can.
+
+    The event the new one replaces is never in its way, unless it is over: from midnight after
+    its date it belongs to the sweep that completes it and posts its recap.
+    """
+    if replaces is not None and (replaces.completed or replaces.event_date < chat.today()):
+        return f"The event for {replaces.event_date} is over, so it can't be changed any more."
+    existing = chat.get_event_by_date(event_date)
+    if existing is None or existing is replaces:
+        return None
+    if existing.cancelled:
+        if take_cancelled_date:
+            return None
+        return (
+            f"The event for {event_date} is cancelled, so its weekly poll was skipped."
+            f"\nSend /newevent day={event_date} to create it anyway."
+        )
+    if existing.completed:
+        return f"The event for {event_date} has already been played, so its date can't be used again."
+    return f"Event already exists for: {event_date}\nSend /cancelevent first if you wish to cancel it."
+
+
 @log
 async def create_event(
     context: CallbackContext,
     chat_id: int,
     event_data: EventData,
-    force: bool = False,
-) -> None:
-    """Create an event"""
+    take_cancelled_date: bool = False,
+    replaces: Optional[Event] = None,
+) -> Optional[Event]:
+    """Create an event: post its poll and status message, store it and pin the poll.
+
+    take_cancelled_date lets the event take over the date of a cancelled one. That is for
+    commands only: the weekly schedule must not bring back what the group called off.
+    replaces is an open event that leaves the chat for the new one, once the new poll is posted.
+    Returns None, with nothing changed, if the date is taken or the poll could not be sent.
+    """
     chat: Chat = context.bot_data.get_chat(chat_id)
 
-    existing = chat.get_event_by_date(event_data.event_date)
-    if existing is not None:
-        if not existing.completed:
-            await context.bot.send_message(
-                chat_id,
-                f"Event already exists for: {event_data.event_date}"
-                "\nSend /cancelevent first if you wish to cancel it.",
-            )
-            _logger.debug("Active event already exists for date %s.", event_data.event_date)
-            return
-        if not force:
-            await context.bot.send_message(
-                chat_id,
-                f"A cancelled event already exists for {event_data.event_date}."
-                f"\nUse `/newevent day={event_data.event_date} force=true` to replace it.",
-            )
-            _logger.debug("Cancelled event exists for date %s, force=True required.", event_data.event_date)
-            return
+    conflict = date_conflict(chat, event_data.event_date, take_cancelled_date, replaces)
+    if conflict is not None:
+        await context.bot.send_message(chat_id, conflict)
+        _logger.info("No event created for chat_id=%s on %s: date taken", chat_id, event_data.event_date)
+        return None
 
     # A poll created at night - a catch-up after a restart, or a late /newevent - goes out
     # without a sound, along with its status message.
@@ -85,18 +105,33 @@ async def create_event(
         )
     except TelegramError as e:
         _logger.error("Failed to send poll for chat_id=%s: %s", chat_id, e)
-        return
+        return None
 
     _logger.debug("poll_message:\n%s", poll_message)
 
-    event = Event(chat_id, poll_message.poll, event_data)
+    # The weekly job, a command and the midnight sweep can overlap while the poll is being sent,
+    # so look again. No await from here until the event is stored.
+    conflict = date_conflict(chat, event_data.event_date, take_cancelled_date, replaces)
+    if conflict is not None:
+        _logger.warning("Dropping the new poll for chat_id=%s: %s", chat_id, conflict)
+        try:
+            await poll_message.delete()
+        except TelegramError as e:
+            _logger.warning("Failed to delete the dropped poll for chat_id=%s: %s", chat_id, e)
+        await context.bot.send_message(chat_id, conflict)
+        return None
+
+    event = Event(chat_id, poll_message.poll, event_data, poll_message.message_id)
+    if replaces is not None:
+        # Whoever was poked about this date already is not poked again.
+        event.poked = replaces.poked and replaces.event_date == event.event_date
+        chat.remove_event(replaces.poll_id)
+    chat.add_event(event)
 
     try:
         await event.send_status_message(context.bot, disable_notification=quiet)
     except TelegramError as e:
         _logger.error("Failed to send status message for chat_id=%s poll_id=%s: %s", chat_id, event.poll_id, e)
-
-    chat.add_event(event, force=force)
 
     # Pin new message and save to chat data for future removal
     try:
@@ -104,6 +139,8 @@ async def create_event(
         chat.set_pinned_poll(poll_message.poll.id, poll_message)
     except TelegramError as e:
         _logger.error("Failed to pin poll message for chat_id=%s poll_id=%s: %s", chat_id, event.poll_id, e)
+
+    return event
 
 
 _EVENT_NAME_BY_WEEKDAY = {
