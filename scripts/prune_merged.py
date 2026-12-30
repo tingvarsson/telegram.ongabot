@@ -9,8 +9,9 @@ counts as landed when a merged PR of that name
   - has its merge commit on origin/master, so its content really is there.
 
 A worktree also has to be unused and hold nothing that git can't give back. It stays when it
-  - has uncommitted or untracked files, or ignored files other than caches and dev databases
-    (`git worktree remove` deletes ignored files without asking)
+  - has uncommitted or untracked files, or files flagged so that git status skips their edits
+  - has ignored files other than caches and dev databases, which `git worktree remove` deletes
+    without asking
   - is locked, unless the lock is left over from a Claude session that has ended
   - is the working directory of any process: a session, a dev bot, or this script
 
@@ -56,6 +57,8 @@ def _run(cwd: Path, *command: str) -> str:
         return subprocess.run(command, cwd=cwd, check=True, capture_output=True, text=True).stdout
     except subprocess.CalledProcessError as e:
         raise PruneError(f"{' '.join(command)} failed: {e.stderr.strip()}") from e
+    except OSError as e:
+        raise PruneError(f"Cannot run {command[0]}: {e.strerror}") from e
 
 
 def list_worktrees(cwd: Path) -> list[Worktree]:
@@ -93,6 +96,11 @@ def landed_pr(main: Path, branch: str) -> tuple[int | None, str]:
         if merge_commit and _contains(main, REMOTE_BASE, merge_commit):
             return pr["number"], ""
         return None, f"the merge of PR #{pr['number']} is not on {REMOTE_BASE}"
+    for pr in prs:
+        # Commits pushed to the PR from elsewhere may never have been fetched, so there is nothing to compare with.
+        if not _contains(main, pr["headRefOid"], pr["headRefOid"]):
+            number = pr["number"]
+            return None, f"the last commit of merged PR #{number} is not here (`git fetch origin pull/{number}/head`)"
     return None, f"has commits that are not in merged PR #{prs[0]['number']}"
 
 
@@ -104,7 +112,10 @@ def _has_content(path: Path) -> bool:
     if path.is_symlink():
         return True
     if path.is_dir():
-        return any(_has_content(child) for child in path.iterdir())
+        try:
+            return any(_has_content(child) for child in path.iterdir())
+        except PermissionError:
+            return True  # can't tell, so assume there is something to lose
     return path.is_file() and path.stat().st_size > 0
 
 
@@ -117,6 +128,12 @@ def ignored_files(worktree: Path) -> list[str]:
         for entry in entries
         if not any(fnmatch(Path(entry).name, pattern) for pattern in CACHES) and _has_content(worktree / entry)
     ]
+
+
+def hides_edits(worktree: Path) -> bool:
+    """True if a file is flagged skip-worktree (S) or assume-unchanged (lowercase): git status skips its edits."""
+    tags = [line[0] for line in _run(worktree, "git", "ls-files", "-v").splitlines()]
+    return any(tag == "S" or tag.islower() for tag in tags)
 
 
 def session_ended(lock: str) -> bool:
@@ -154,6 +171,8 @@ def worktree_in_the_way(worktree: Worktree) -> str | None:
         return "its worktree folder is missing (see `git worktree prune`)"
     if _run(worktree.path, "git", "status", "--porcelain", "--untracked-files=normal"):
         return "uncommitted files in its worktree"
+    if hides_edits(worktree.path):
+        return "its worktree has files flagged skip-worktree or assume-unchanged, which can hide edits"
     if kept := [name for name in ignored_files(worktree.path) if not fnmatch(name, DEV_DATABASE)]:
         return f"ignored files in its worktree: {', '.join(kept)}"
     if worktree.lock is not None and not session_ended(worktree.lock):
@@ -180,6 +199,8 @@ def prune(cwd: Path, apply: bool) -> int:
     sandboxed = metadata.is_dir() and not os.access(metadata, os.W_OK)
     if sandboxed and apply:
         raise PruneError(f"{metadata} is read-only. Run this outside the sandbox.")
+    if apply and not Path("/proc/self/cwd").exists():
+        raise PruneError("No /proc here, so there is no telling which worktrees are in use.")
 
     _run(main.path, "git", "fetch", "--quiet", "origin")
     checked_out = {worktree.branch: worktree for worktree in others if worktree.branch is not None}

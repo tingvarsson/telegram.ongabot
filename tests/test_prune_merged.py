@@ -76,11 +76,11 @@ class PruneTest(unittest.TestCase):
         self._squash_merge(branch)
         return path
 
-    def _prune(self, apply=True):
+    def _prune(self, apply=True, expected_code=0):
         out = io.StringIO()
-        with contextlib.redirect_stdout(out):
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = prune_merged.prune(self.repo, apply)
-        self.assertEqual(code, 0)
+        self.assertEqual(code, expected_code)
         return out.getvalue()
 
     def _branches(self):
@@ -123,7 +123,7 @@ class PruneTest(unittest.TestCase):
     def test_keeps_a_branch_whose_pr_head_is_unknown_here(self):
         path = self._merged_worktree()
         self.prs["feat"][0]["headRefOid"] = "1" * 40
-        self._assert_kept(path, "commits that are not in merged PR #1")
+        self._assert_kept(path, "the last commit of merged PR #1 is not here")
 
     def test_a_branch_behind_its_pr_has_landed(self):
         # The PR got more commits from elsewhere; everything here is still part of it.
@@ -148,6 +148,27 @@ class PruneTest(unittest.TestCase):
         path = self._merged_worktree()
         (path / "new.txt").write_text("new")
         self._assert_kept(path, "uncommitted files")
+
+    def test_keeps_a_worktree_with_edits_hidden_from_git_status(self):
+        for flag in ["skip-worktree", "assume-unchanged"]:
+            with self.subTest(flag):
+                path = self._merged_worktree(flag)
+                _git(path, "update-index", f"--{flag}", f"{flag}.txt")
+                (path / f"{flag}.txt").write_text("hidden edit")
+                self.assertEqual(_git(path, "status", "--porcelain"), "")
+                self._assert_kept(path, "can hide edits", branch=flag)
+
+    @unittest.skipIf(os.geteuid() == 0, "root can list any directory")
+    def test_keeps_an_ignored_folder_it_cannot_read(self):
+        path = self._merged_worktree()
+        (path / "notes").mkdir()
+        (path / "notes" / "todo.md").write_text("remember")
+        ignored = path / "notes" / "sub"
+        ignored.mkdir()
+        ignored.chmod(0)
+        self.addCleanup(ignored.chmod, 0o700)
+        self.assertTrue(prune_merged._has_content(ignored))
+        self._assert_kept(path, "ignored files in its worktree: notes/")
 
     def test_keeps_ignored_files_that_git_would_delete_silently(self):
         path = self._merged_worktree()
@@ -191,13 +212,26 @@ class PruneTest(unittest.TestCase):
             finally:
                 process.kill()
 
-    def test_keeps_a_detached_worktree_and_its_branch(self):
+    def test_keeps_a_detached_worktree_but_not_a_landed_branch_it_left(self):
         path = self._merged_worktree()
         _git(path, "switch", "-q", "--detach")
         self._commit(path, "detached.txt")
         out = self._prune()
         self.assertIn(f"Keep {path}: on no branch", out)
+        self.assertEqual(self._branches(), ["master"])
         self.assertTrue((path / "detached.txt").exists())
+
+    def test_a_refusal_by_git_is_reported_and_the_rest_still_runs(self):
+        # Mid-rebase the worktree is detached, but git won't delete the branch being rebased.
+        path = self._merged_worktree("a-rebasing")
+        other = self._merged_worktree("b-done")
+        with self.assertRaises(subprocess.CalledProcessError):
+            _git(path, "rebase", "--force-rebase", "--exec", "false", "HEAD~1")
+        out = self._prune(expected_code=1)
+        self.assertIn("Could not remove a-rebasing", out)
+        self.assertEqual(self._branches(), ["a-rebasing", "master"])
+        self.assertTrue(path.is_dir())
+        self.assertFalse(other.exists())
 
     def test_keeps_the_branch_the_main_checkout_is_on(self):
         path = self._merged_worktree()
@@ -218,6 +252,10 @@ class PruneTest(unittest.TestCase):
 
 
 class CliTest(unittest.TestCase):
+    def test_a_missing_tool_is_a_plain_error(self):
+        with self.assertRaisesRegex(prune_merged.PruneError, "Cannot run no-such-tool"):
+            prune_merged._run(Path.cwd(), "no-such-tool")
+
     def test_removing_needs_the_apply_flag(self):
         with patch.object(prune_merged, "prune", return_value=0) as prune:
             prune_merged.main([])
