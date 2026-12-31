@@ -15,7 +15,7 @@ DEVBOT = $(PYTHON) scripts/devbot.py
 
 export PYTHONPATH=$PYTHONPATH:./ongabot
 
-.PHONY: venv install run stop status lint pep8 mypy black-check check black test snapshots clean docker-build docker-run release post-release
+.PHONY: venv install run stop status prune lint pep8 mypy black-check check black test snapshots clean docker-build docker-run release post-release
 
 venv:
 	$(PYTHON) -m venv $(VENV_PATH)
@@ -33,6 +33,10 @@ stop:
 
 status:
 	$(DEVBOT) status
+
+# List worktrees and local branches whose PR is merged; `make prune APPLY=1` removes them.
+prune:
+	$(PYTHON) scripts/prune_merged.py $(if $(filter 1,$(APPLY)),--apply)
 
 lint:
 	$(PYLINT) ongabot

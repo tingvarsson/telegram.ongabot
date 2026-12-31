@@ -56,6 +56,10 @@ across restarts, so bots never share data and a branch never touches another che
 Set `AUTHORIZED_CHAT_IDS` in each bot's env file to its test group's ID (`/authorize`
 replies with it), so a new, empty database is authorized from the first start.
 
+`make prune` lists the worktrees and local branches whose PR is merged, and `make prune APPLY=1`
+removes them. It keeps anything with uncommitted files, commits that aren't in the merged PR, or
+a process running in it. A removed worktree's dev databases go with it.
+
 ### Docker
 
 ```bash
