@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.17.0] - 2026-12-31
+
 ### Added
 
 - The status message shows how close each time slot is to a full stack: `18.30 (3/5)`, and
@@ -378,7 +380,8 @@ No user-facing changes (version bump only).
 
 Initial release — basic Telegram bot for recurring event polls in group chats.
 
-[Unreleased]: https://github.com/tingvarsson/telegram.ongabot/compare/v1.16.0...HEAD
+[Unreleased]: https://github.com/tingvarsson/telegram.ongabot/compare/v1.17.0...HEAD
+[1.17.0]: https://github.com/tingvarsson/telegram.ongabot/compare/v1.16.0...v1.17.0
 [1.16.0]: https://github.com/tingvarsson/telegram.ongabot/compare/v1.15.1...v1.16.0
 [1.15.1]: https://github.com/tingvarsson/telegram.ongabot/compare/v1.15.0...v1.15.1
 [1.15.0]: https://github.com/tingvarsson/telegram.ongabot/compare/v1.14.0...v1.15.0
