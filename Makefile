@@ -56,7 +56,7 @@ black:
 	$(BLACK) .
 
 test:
-	$(PYTEST) -v --cov=ongabot --cov-report=term-missing --cov-fail-under=96
+	$(PYTEST) -v --cov=ongabot --cov-report=term-missing --cov-fail-under=97
 
 # Rewrite tests/snapshots/ from the current renderers; review the diff before committing.
 snapshots:

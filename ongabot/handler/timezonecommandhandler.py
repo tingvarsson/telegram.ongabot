@@ -1,6 +1,5 @@
 """This module contains the TimezoneCommandHandler class."""
 
-import logging
 from typing import Optional
 
 from telegram import Update
@@ -10,9 +9,8 @@ from chat import Chat
 from eventcreator import create_event_callback
 from utils import clock
 from utils.commands import TIMEZONE
+from utils.guard import Need, requires
 from utils.log import log
-
-_logger = logging.getLogger(__name__)
 
 # The argument that clears a chat's own zone, so it follows the bot default again.
 RESET_ARG = "default"
@@ -39,12 +37,9 @@ def _next_poll_line(job: Optional[Job]) -> str:
 
 
 @log
+@requires(TIMEZONE.command, Need.JOB_QUEUE)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Show or set the chat's timezone as result of /timezone [<zone>|default]"""
-    if update.message is None or update.effective_chat is None or context.job_queue is None:
-        _logger.error("Received /timezone command without message, effective chat or job queue")
-        return
-
     chat: Chat = context.bot_data.get_chat(update.effective_chat.id)
     args = context.args or []
 
