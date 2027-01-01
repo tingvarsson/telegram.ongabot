@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `/debug` shows bot admins the chat's schedule, open events, pending jobs and database size.
+
 ### Fixed
 
 - Editing an old `/authorize` or `/deauthorize` message no longer changes whether the chat is authorized.

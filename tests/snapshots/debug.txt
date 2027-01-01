@@ -1,0 +1,37 @@
+Debug
+Times are in Europe/Stockholm
+
+Weekly schedule
+Every Sunday at 20:00: poll for Wednesday 18:30, 5 slots
+Next trigger: 2026-09-20 20:00
+
+Open events
+• 2026-09-16 18:30: 3 votes
+
+Pending jobs
+• Reply to a retracted vote: 2026-09-15 12:00
+• Close of a verification vote: 2026-09-15 12:42
+• Game-day poke: 2026-09-16 08:30
+• CS2 results check: 2026-09-16 18:30
+• Weekly poll: 2026-09-20 20:00
+• Other job: no next run
+
+Database
+1.4 MB
+
+---- next message ----
+
+Debug
+Times are in Europe/Stockholm
+
+Weekly schedule
+No schedule
+
+Open events
+No open events
+
+Pending jobs
+No pending jobs
+
+Database
+No database file

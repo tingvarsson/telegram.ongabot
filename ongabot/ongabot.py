@@ -32,6 +32,7 @@ from utils import log
 from utils.changelog import get_changelog_delta, is_dev_version
 from utils.changelogformat import render_changelog_html
 from utils.commands import ALL_COMMANDS, BOT_DESCRIPTION, BOT_SHORT_DESCRIPTION, PRIVATE_COMMANDS
+from utils.database import database_path
 from utils.htmlblocks import send_html_with_fallback
 from utils.points import render_event_recap_message
 from utils.polling import PollTracker, PollTrackingRequest
@@ -643,8 +644,7 @@ def main() -> None:
     """Setup and run ONGAbot"""
     context_types = ContextTypes(bot_data=BotData, user_data=UserData)
 
-    # healthcheck.heartbeat_path() derives from DB_PATH with this same default.
-    db_path = os.getenv("DB_PATH", "ongabot.db")
+    db_path = database_path()
     restrict_db_permissions(db_path)
     persistence = PicklePersistence(filepath=db_path, context_types=context_types)
 

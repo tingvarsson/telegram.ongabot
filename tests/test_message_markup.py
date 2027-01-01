@@ -9,12 +9,16 @@ tests.telegram_markup.
 import asyncio
 import unittest
 from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from ongabot import ongabot, poke, quips, shrink
 from ongabot.chat import Chat
 from ongabot.cs2.format import format_session
+from ongabot.debug import render_debug_message
+from ongabot.eventjob import EventJob
 from ongabot.handler import timezonecommandhandler
 from ongabot.handler.updateeventcommandhandler import render_vote_again_message
 from ongabot.cs2.patchnotesformat import render_patch_notes_html
@@ -103,6 +107,20 @@ class MarkdownV2BuildersTest(unittest.TestCase):
         for event in self.chat.events.values():
             with self.subTest(event_date=event.event_date):
                 check_markdown_v2(render_event_recap_message(self.chat, event))
+
+    def test_debug(self):
+        self.latest.completed = False
+        self.chat.event_job = EventJob(message_fixtures.CHAT_ID)
+        # Weekday names are free text as far as the renderer knows, and so is the database line.
+        self.chat.event_job.trigger_on = NASTY
+        jobs = [
+            SimpleNamespace(name=name, next_t=next_t)
+            for name in (self.chat.event_job.job_name, "poke_42_2026-09-16", NASTY)
+            for next_t in (datetime(2026, 9, 20, 18, 0, tzinfo=timezone.utc), None)
+        ]
+        for chat, chat_jobs in ((self.chat, jobs), (Chat(message_fixtures.CHAT_ID), [])):
+            with self.subTest(jobs=len(chat_jobs)):
+                check_markdown_v2(render_debug_message(chat, chat_jobs, NASTY))
 
     def test_cs2_results(self):
         for live in (False, True):

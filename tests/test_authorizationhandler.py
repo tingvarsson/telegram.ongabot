@@ -69,6 +69,10 @@ class AuthorizationHandlerTest(unittest.IsolatedAsyncioTestCase):
         with patch("ongabot.handler.authorizationhandler.get_bot_admins", return_value=set()):
             await self._assert_blocked_with(_update("/authorize"), _context(), NOT_ENABLED)
 
+    async def test_debug_needs_an_authorized_chat_even_from_a_bot_admin(self):
+        with patch("ongabot.handler.authorizationhandler.get_bot_admins", return_value={USER_ID}):
+            await self._assert_blocked_with(_update("/debug"), _context(), NOT_ENABLED)
+
     async def test_private_commands_pass_in_a_private_chat(self):
         for command in ("/start", "/help", "/statistics", "/leaderboard", "/cs2 2026-09-02", "/linksteam"):
             with self.subTest(command=command):

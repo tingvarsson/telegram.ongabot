@@ -20,6 +20,7 @@ Commandments:
 /timezone [<zone>|default] - Show or set the chat's timezone
 /authorize - Authorize this chat to use ONGAbot (bot admins only)
 /deauthorize - Deauthorize this chat from using ONGAbot (bot admins only)
+/debug - Show this chat's schedule, events, jobs and database size (bot admins only, in authorized chats)
 /statistics - Show all-time participation statistics for the group
 /leaderboard - Show the Banger Points leaderboard for the group
 /shrink [@username] - Lie down on the couch: a diagnosis from your voting history

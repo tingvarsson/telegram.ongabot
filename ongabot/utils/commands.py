@@ -174,6 +174,13 @@ DEAUTHORIZE = CommandInfo(
     menu_description="Deauthorize this chat (admins only)",
 )
 
+DEBUG = CommandInfo(
+    command="debug",
+    brief="/debug - Show this chat's schedule, events, jobs and database size (bot admins only, in authorized chats)",
+    usage="/debug",
+    menu_description="Show this chat's bot state (admins only)",
+)
+
 STATISTICS = CommandInfo(
     command="statistics",
     brief="/statistics - Show all-time participation statistics for the group",
@@ -342,6 +349,7 @@ ALL_COMMANDS = [
     TIMEZONE,
     AUTHORIZE,
     DEAUTHORIZE,
+    DEBUG,
     STATISTICS,
     LEADERBOARD,
     SHRINK,
