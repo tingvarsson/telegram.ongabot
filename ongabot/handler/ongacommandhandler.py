@@ -6,6 +6,7 @@ from telegram import Update
 from telegram.ext import CallbackContext, CommandHandler
 
 from utils.commands import ONGA
+from utils.guard import requires
 from utils.log import log
 
 _ONGA_JPG = Path(__file__).parent.parent / "onga.jpg"
@@ -19,6 +20,7 @@ class OngaCommandHandler(CommandHandler):
 
 
 @log
+@requires(ONGA.command)
 async def callback(update: Update, _: CallbackContext) -> None:
     """Print the image of the one when the true word of /onga is spoken"""
     with open(_ONGA_JPG, "rb") as photo:
