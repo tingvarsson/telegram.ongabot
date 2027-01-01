@@ -138,6 +138,16 @@ class GateTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sent["text"], NOT_ENABLED)
         self.assertEqual(sent["ephemeral_message_parameters"], {"receiver_user_id": USER_ID})
 
+    async def test_a_hidden_command_is_blocked_even_when_the_refusal_cannot_be_sent(self):
+        telegram = _Telegram(refuse=[("sendMessage", GROUP_ID), ("sendMessage", USER_ID)])
+        context = MagicMock()
+        context.bot_data = BotData()
+
+        with self.assertRaises(ApplicationHandlerStop):
+            await callback(Update(1, message=_command(telegram, ephemeral=55)), context)
+
+        self.assertEqual(len(telegram.requests), 2)
+
 
 if __name__ == "__main__":
     unittest.main()
