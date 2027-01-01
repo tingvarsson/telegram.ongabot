@@ -10,6 +10,7 @@ from telegram.ext import CallbackContext, CommandHandler
 
 from chat import Chat
 from utils.commands import UNVERIFY, VERIFY, CommandInfo
+from utils.guard import requires
 from utils.log import log
 from verification import BADGE, start_vote
 
@@ -56,9 +57,6 @@ def resolve_target(message: Message, chat: Chat) -> Optional[User]:
 
 async def _handle(update: Update, context: CallbackContext, info: CommandInfo, unverify: bool) -> None:
     """Start a vote to unverify (or verify again) a member, after checking it makes sense."""
-    if update.message is None or update.effective_chat is None:
-        _logger.error("Received /%s command without message or effective chat", info.command)
-        return
     message = update.message
     if update.effective_chat.type == ChatType.PRIVATE:
         # The authorization gate already keeps group commands out of private chats; belt and braces.
@@ -98,12 +96,14 @@ async def _handle(update: Update, context: CallbackContext, info: CommandInfo, u
 
 
 @log
+@requires(UNVERIFY.command)
 async def unverify_callback(update: Update, context: CallbackContext) -> None:
     """Start a group vote to unverify a member, as result of /unverify"""
     await _handle(update, context, UNVERIFY, unverify=True)
 
 
 @log
+@requires(VERIFY.command)
 async def verify_callback(update: Update, context: CallbackContext) -> None:
     """Start a group vote to verify a member again, as result of /verify"""
     await _handle(update, context, VERIFY, unverify=False)

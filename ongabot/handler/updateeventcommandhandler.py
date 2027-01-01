@@ -17,6 +17,7 @@ from eventcreator import create_event, date_conflict
 from eventdata import EventData
 from utils import helper
 from utils.commands import UPDATEEVENT
+from utils.guard import requires
 from utils.log import log
 from verification import badged
 
@@ -123,13 +124,10 @@ async def _replace_event(
 
 
 @log
+@requires(UPDATEEVENT.command)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Reconfigure an active event as result of command
     /updateevent [target_date=<val>] [day=<val>] [time=<HH:MM>] [slots=<n>]"""
-    if update.message is None or update.effective_chat is None:
-        _logger.error("Received /updateevent command without message or effective chat")
-        return
-
     chat: Chat = context.bot_data.get_chat(update.effective_chat.id)
 
     if not context.args:

@@ -1,6 +1,5 @@
 """This module contains the NewEventCommandHandler class."""
 
-import logging
 from datetime import date
 
 from telegram import Update
@@ -10,9 +9,8 @@ from eventcreator import create_event
 from eventdata import DEFAULT_EVENT_DAY, EventData
 from utils import helper
 from utils.commands import NEWEVENT
+from utils.guard import requires
 from utils.log import log
-
-_logger = logging.getLogger(__name__)
 
 # force was needed to replace a cancelled event. It does nothing now, but is still accepted so
 # an old habit does not get an error.
@@ -45,12 +43,9 @@ def _parse_args(args: list, today: date) -> EventData:
 
 
 @log
+@requires(NEWEVENT.command)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Create a poll as result of command /newevent [day=<val>] [time=<HH:MM>] [slots=<n>]"""
-    if update.message is None or update.effective_chat is None:
-        _logger.error("Received /newevent command without message or effective chat")
-        return
-
     today = context.bot_data.get_chat(update.effective_chat.id).today()
     try:
         event_data = _parse_args(context.args or [], today)

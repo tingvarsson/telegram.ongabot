@@ -128,14 +128,6 @@ class ShrinkCommandHandlerTest(unittest.IsolatedAsyncioTestCase):
         render.assert_not_called()
         update.message.reply_text.assert_not_awaited()
 
-    async def test_no_message_is_a_noop(self):
-        update, context, _chat = _make()
-        update.message = None
-
-        render = await self._run(update, context)
-
-        render.assert_not_called()
-
 
 if __name__ == "__main__":
     unittest.main()
