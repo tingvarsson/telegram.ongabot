@@ -10,6 +10,7 @@ from eventcreator import create_event_callback
 from eventjob import EventJob
 from utils import helper
 from utils.commands import RESCHEDULE
+from utils.guard import Need, requires
 from utils.log import log
 
 _logger = logging.getLogger(__name__)
@@ -23,13 +24,10 @@ class RescheduleCommandHandler(CommandHandler):
 
 
 @log
+@requires(RESCHEDULE.command, Need.JOB_QUEUE)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Update an existing scheduled job as result of command
     /reschedule [trigger_on=<day>] [day=<day>] [time=<HH:MM>] [slots=<n>]"""
-    if update.message is None or update.effective_chat is None or context.job_queue is None:
-        _logger.error("Received /reschedule command without message or effective chat")
-        return
-
     chat: Chat = context.bot_data.get_chat(update.effective_chat.id)
     if not chat.event_job:
         await update.message.reply_text("No schedule exists. Use /schedule first.")

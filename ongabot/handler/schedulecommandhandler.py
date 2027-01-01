@@ -11,6 +11,7 @@ from eventdata import DEFAULT_EVENT_DAY, DEFAULT_NUM_SLOTS, DEFAULT_START_TIME
 from eventjob import DEFAULT_TRIGGER_DAY, EventJob
 from utils import helper
 from utils.commands import SCHEDULE
+from utils.guard import Need, requires
 from utils.log import log
 
 _logger = logging.getLogger(__name__)
@@ -24,12 +25,9 @@ class ScheduleCommandHandler(CommandHandler):
 
 
 @log
+@requires(SCHEDULE.command, Need.JOB_QUEUE)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Schedule a event creation job to run every week"""
-    if update.effective_chat is None or update.message is None or context.job_queue is None:
-        _logger.error("Invalid update or missing job queue in ScheduleCommandHandler callback")
-        return
-
     chat: Chat = context.bot_data.get_chat(update.effective_chat.id)
     if chat.event_job:
         await update.message.reply_text(
