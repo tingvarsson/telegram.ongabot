@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The bot token and API keys can be read from files, such as Docker secrets, by setting
+  `API_TOKEN_FILE` and friends.
+
 ## [1.17.0] - 2026-12-31
 
 ### Added

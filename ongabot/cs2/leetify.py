@@ -21,11 +21,12 @@ particular, responses are rendered and discarded, never persisted.
 
 import functools
 import logging
-import os
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
+
+from utils.secret import read_secret
 
 _logger = logging.getLogger(__name__)
 
@@ -219,6 +220,6 @@ def get_client() -> LeetifyClient:
     Deliberately not stored on BotData: that object is pickled by PicklePersistence, and an
     httpx client is not picklable. LEETIFY_API_KEY is read once, on first use.
     """
-    api_key = os.getenv("LEETIFY_API_KEY") or None
+    api_key = read_secret("LEETIFY_API_KEY")
     _logger.info("Leetify client initialised (api_key=%s)", "set" if api_key else "unset")
     return LeetifyClient(api_key=api_key)

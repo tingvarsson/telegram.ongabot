@@ -11,11 +11,12 @@ allows 100 calls an hour; the picker's per-phrase cache keeps the bot far below 
 
 import functools
 import logging
-import os
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 import httpx
+
+from utils.secret import read_secret
 
 _logger = logging.getLogger(__name__)
 
@@ -136,7 +137,7 @@ def get_client() -> GiphyClient:
     httpx client is not picklable. GIPHY_API_KEY is read once, on first use - main() makes that
     first use happen at startup, so a missing key is reported right away.
     """
-    api_key = os.getenv("GIPHY_API_KEY") or None
+    api_key = read_secret("GIPHY_API_KEY")
     if not api_key:
         _logger.warning("GIPHY_API_KEY is not set; the bot's big moments will go out without GIFs")
     return GiphyClient(api_key=api_key)
