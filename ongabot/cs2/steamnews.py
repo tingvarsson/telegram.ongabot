@@ -18,6 +18,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 
+from utils.fetch import JsonFetcher
+
 _logger = logging.getLogger(__name__)
 
 BASE_URL = "https://api.steampowered.com"
@@ -71,52 +73,22 @@ def _is_patch_notes(raw: Dict[str, Any]) -> bool:
     return False
 
 
-class SteamNewsClient:
+class SteamNewsClient:  # pylint: disable=too-few-public-methods  # one feed, one operation
     """Async Steam news client that never raises on failure.
 
     get_cs2_patch_notes returns None when the feed could not be fetched or understood, so an
     outage degrades into "nothing to announce this poll" rather than breaking the job.
     """
 
-    def __init__(self, base_url: str = BASE_URL) -> None:
-        self._base_url = base_url.rstrip("/")
-        # Created on first use so constructing a client never opens a connection pool, and so
-        # tests can substitute their own transport before anything is allocated.
-        self._client: Optional[httpx.AsyncClient] = None
-
-    def _http(self) -> httpx.AsyncClient:
-        """Return the shared AsyncClient, creating it on first use."""
-        if self._client is None:
-            self._client = httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
-        return self._client
-
-    async def aclose(self) -> None:
-        """Close the underlying connection pool."""
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
-
-    async def _get(self, path: str, params: Dict[str, str]) -> Optional[Any]:
-        """GET a path and return decoded JSON, or None on any failure whatsoever."""
-        url = f"{self._base_url}{path}"
-        for attempt in range(1, MAX_ATTEMPTS + 1):
-            try:
-                response = await self._http().get(url, params=params)
-            except httpx.HTTPError as e:
-                _logger.warning("Steam news request failed (attempt %d): %s", attempt, e)
-                continue
-
-            if response.status_code >= 400:
-                _logger.warning("Steam news returned HTTP %d (attempt %d)", response.status_code, attempt)
-                continue
-
-            try:
-                return response.json()
-            except ValueError as e:
-                _logger.warning("Steam news returned malformed JSON: %s", e)
-                return None
-
-        return None
+    def __init__(self, base_url: str = BASE_URL, transport: Optional[httpx.AsyncBaseTransport] = None) -> None:
+        self._fetcher = JsonFetcher(
+            service="Steam news",
+            logger=_logger,
+            base_url=base_url,
+            timeout=TIMEOUT_SECONDS,
+            attempts=MAX_ATTEMPTS,
+            transport=transport,
+        )
 
     async def get_cs2_patch_notes(self, count: int = DEFAULT_COUNT) -> Optional[List[SteamNewsItem]]:
         """Return the recent CS2 patch-note posts, newest first, or None if unavailable.
@@ -127,7 +99,7 @@ class SteamNewsClient:
         block every other announcement until it scrolls off.
         """
         params = {"appid": str(APPID_CS2), "count": str(count), "format": "json"}
-        payload = await self._get("/ISteamNews/GetNewsForApp/v2/", params)
+        payload = await self._fetcher.fetch("/ISteamNews/GetNewsForApp/v2/", params)
         if payload is None:
             return None
 
