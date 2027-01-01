@@ -13,6 +13,7 @@ from telegram.constants import ParseMode
 from telegram.error import BadRequest, TelegramError
 
 from ongabot import ongabot
+from ongabot.cs2 import resultssweep
 from ongabot.cs2.session import Cs2Match, Cs2Session, PlayerLine
 from tests.fake_clock import UTC, with_clock
 
@@ -65,12 +66,12 @@ def _context(event=None, seen=None, quiet_since=None, deadline=None, message_id=
 
 
 def _patch_session(session):
-    return patch("ongabot.ongabot.event_session", AsyncMock(return_value=session))
+    return patch("ongabot.cs2.resultssweep.event_session", AsyncMock(return_value=session))
 
 
 def _settled():
     """A quiet_since far enough back that the night counts as over."""
-    return datetime.now(UTC) - ongabot.CS2_SWEEP_SETTLE - timedelta(minutes=1)
+    return datetime.now(UTC) - resultssweep.CS2_SWEEP_SETTLE - timedelta(minutes=1)
 
 
 class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
@@ -79,7 +80,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context, event = _context()
 
         with _patch_session(_session(["m1"])):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         context.bot.send_message.assert_awaited_once()
         self.assertEqual(context.bot.send_message.await_args.args[0], 123)
@@ -96,7 +97,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         event.cancelled = True
 
         with _patch_session(_session(["m1"])):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         context.bot.send_message.assert_not_awaited()
         context.job.schedule_removal.assert_called_once()
@@ -106,7 +107,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context.bot_data.get_chat.return_value.is_quiet.return_value = True
 
         with _patch_session(_session(["m1"])):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         self.assertIs(context.bot.send_message.await_args.kwargs["disable_notification"], True)
 
@@ -115,7 +116,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context, event = _context(seen=["m1"], message_id=42)
 
         with _patch_session(_session(["m1", "m2"])):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         context.bot.send_message.assert_not_awaited()
         context.bot.edit_message_text.assert_awaited_once()
@@ -128,8 +129,8 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context, _event = _context()
 
         with _patch_session(_session(["m1"])):
-            with patch("ongabot.ongabot.render_results", return_value="RESULTS") as render:
-                await ongabot.cs2_sweep_callback(context)
+            with patch("ongabot.cs2.resultssweep.render_results", return_value="RESULTS") as render:
+                await resultssweep.cs2_sweep_callback(context)
 
         self.assertTrue(render.call_args.kwargs["live"])
 
@@ -137,8 +138,8 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context, _event = _context(seen=["m1"], quiet_since=_settled())
 
         with _patch_session(_session(["m1"])):
-            with patch("ongabot.ongabot.render_results", return_value="RESULTS") as render:
-                await ongabot.cs2_sweep_callback(context)
+            with patch("ongabot.cs2.resultssweep.render_results", return_value="RESULTS") as render:
+                await resultssweep.cs2_sweep_callback(context)
 
         self.assertFalse(render.call_args.kwargs["live"])
 
@@ -147,7 +148,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context, _event = _context(seen=["m1"], message_id=42)
 
         with _patch_session(_session(["m1"])):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         context.bot.edit_message_text.assert_not_awaited()
         context.bot.send_message.assert_not_awaited()
@@ -157,7 +158,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context, event = _context(seen=["m1"], quiet_since=_settled(), message_id=42)
 
         with _patch_session(_session(["m1"])):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         context.bot.edit_message_text.assert_awaited_once()
         event.record_cs2_session.assert_called_once_with({11, 22})
@@ -167,8 +168,8 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context, _event = _context(seen=["m1"], quiet_since=_settled(), message_id=42)
         session = _session(["m1"])
 
-        with _patch_session(session), patch("ongabot.ongabot.send_cs2_verdict", AsyncMock()) as verdict:
-            await ongabot.cs2_sweep_callback(context)
+        with _patch_session(session), patch("ongabot.cs2.resultssweep.send_cs2_verdict", AsyncMock()) as verdict:
+            await resultssweep.cs2_sweep_callback(context)
 
         verdict.assert_awaited_once_with(
             context.bot, context.bot_data.get_chat.return_value, session, 42, disable_notification=False
@@ -177,8 +178,10 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_live_pass_has_no_verdict_yet(self):
         context, _event = _context()
 
-        with _patch_session(_session(["m1"])), patch("ongabot.ongabot.send_cs2_verdict", AsyncMock()) as verdict:
-            await ongabot.cs2_sweep_callback(context)
+        with _patch_session(_session(["m1"])), patch(
+            "ongabot.cs2.resultssweep.send_cs2_verdict", AsyncMock()
+        ) as verdict:
+            await resultssweep.cs2_sweep_callback(context)
 
         verdict.assert_not_awaited()
 
@@ -186,7 +189,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context, _event = _context()
 
         with _patch_session(_session([])):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         context.bot.send_message.assert_not_awaited()
         context.job.schedule_removal.assert_not_called()
@@ -195,7 +198,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context, _event = _context()
 
         with _patch_session(None):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         context.bot.send_message.assert_not_awaited()
         context.job.schedule_removal.assert_not_called()
@@ -204,7 +207,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context, _event = _context(deadline=datetime.now(UTC) - timedelta(minutes=1))
 
         with _patch_session(None):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         context.job.schedule_removal.assert_called_once()
 
@@ -212,7 +215,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context, _event = _context(deadline=datetime.now(UTC) - timedelta(minutes=1))
 
         with _patch_session(_session([])):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         context.bot.send_message.assert_not_awaited()
         context.job.schedule_removal.assert_called_once()
@@ -222,7 +225,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context, event = _context(deadline=datetime.now(UTC) - timedelta(minutes=1))
 
         with _patch_session(_session(["m1"])):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         context.bot.send_message.assert_awaited_once()
         event.record_cs2_session.assert_called_once()
@@ -232,7 +235,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context, _event = _context(event=MagicMock(cs2_reported=True, event_date=EVENT_DATE))
 
         with _patch_session(_session(["m1"])) as session:
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         session.assert_not_awaited()
         context.job.schedule_removal.assert_called_once()
@@ -242,7 +245,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context.bot_data.get_chat.return_value.get_event_by_date.return_value = None
 
         with _patch_session(_session(["m1"])) as session:
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         session.assert_not_awaited()
         context.job.schedule_removal.assert_called_once()
@@ -253,7 +256,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context.bot.send_message = AsyncMock(side_effect=TelegramError("boom"))
 
         with _patch_session(_session(["m1"])):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         event.record_cs2_session.assert_not_called()
         event.update_cs2_progress.assert_not_called()
@@ -264,7 +267,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context.bot.edit_message_text = AsyncMock(side_effect=BadRequest("Message to edit not found"))
 
         with _patch_session(_session(["m1", "m2"])):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         context.bot.send_message.assert_awaited_once()
         event.update_cs2_progress.assert_called_once_with(NEW_MESSAGE_ID, {11, 22})
@@ -275,7 +278,7 @@ class Cs2SweepCallbackTest(unittest.IsolatedAsyncioTestCase):
         context.bot.edit_message_text = AsyncMock(side_effect=BadRequest("Can't parse entities"))
 
         with _patch_session(_session(["m1", "m2"])):
-            await ongabot.cs2_sweep_callback(context)
+            await resultssweep.cs2_sweep_callback(context)
 
         context.bot.send_message.assert_not_awaited()
         event.update_cs2_progress.assert_not_called()
@@ -288,17 +291,18 @@ class ScheduleCs2SweepTest(unittest.TestCase):
         job_queue.get_jobs_by_name.return_value = []
         upcoming = datetime.now(UTC).date() + timedelta(days=1)
 
-        ongabot.schedule_cs2_sweep(job_queue, 123, upcoming, START_TIME, UTC)
+        resultssweep.schedule_cs2_sweep(job_queue, 123, upcoming, START_TIME, UTC)
 
         job_queue.run_repeating.assert_called_once()
         kwargs = job_queue.run_repeating.call_args.kwargs
         self.assertEqual(kwargs["chat_id"], 123)
         self.assertEqual(kwargs["first"], datetime.combine(upcoming, START_TIME, tzinfo=UTC))
-        self.assertEqual(kwargs["interval"], ongabot.CS2_SWEEP_INTERVAL)
+        self.assertEqual(kwargs["interval"], resultssweep.CS2_SWEEP_INTERVAL)
         self.assertEqual(kwargs["data"]["event_date"], upcoming)
         self.assertEqual(kwargs["data"]["seen"], set())
         self.assertEqual(
-            kwargs["data"]["deadline"], datetime.combine(upcoming, START_TIME, tzinfo=UTC) + ongabot.CS2_SWEEP_GIVE_UP
+            kwargs["data"]["deadline"],
+            datetime.combine(upcoming, START_TIME, tzinfo=UTC) + resultssweep.CS2_SWEEP_GIVE_UP,
         )
         self.assertIn(str(upcoming), kwargs["name"])
 
@@ -308,7 +312,7 @@ class ScheduleCs2SweepTest(unittest.TestCase):
         job_queue.get_jobs_by_name.return_value = []
         before = datetime.now(UTC)
 
-        ongabot.schedule_cs2_sweep(job_queue, 123, datetime.now(UTC).date() - timedelta(days=1), START_TIME, UTC)
+        resultssweep.schedule_cs2_sweep(job_queue, 123, datetime.now(UTC).date() - timedelta(days=1), START_TIME, UTC)
 
         first = job_queue.run_repeating.call_args.kwargs["first"]
         self.assertGreaterEqual(first, before)
@@ -319,12 +323,12 @@ class ScheduleCs2SweepTest(unittest.TestCase):
         job_queue = MagicMock()
         job_queue.get_jobs_by_name.return_value = [MagicMock()]
 
-        ongabot.schedule_cs2_sweep(job_queue, 123, EVENT_DATE, START_TIME, UTC)
+        resultssweep.schedule_cs2_sweep(job_queue, 123, EVENT_DATE, START_TIME, UTC)
 
         job_queue.run_repeating.assert_not_called()
 
     def test_is_a_no_op_without_a_job_queue(self):
-        ongabot.schedule_cs2_sweep(None, 123, EVENT_DATE, START_TIME, UTC)
+        resultssweep.schedule_cs2_sweep(None, 123, EVENT_DATE, START_TIME, UTC)
 
 
 class ScheduleTodaysCs2SweepsTest(unittest.IsolatedAsyncioTestCase):
@@ -343,8 +347,8 @@ class ScheduleTodaysCs2SweepsTest(unittest.IsolatedAsyncioTestCase):
     async def test_schedules_a_sweep_for_todays_event(self):
         context = self._context(self._event())
 
-        with patch("ongabot.ongabot.schedule_cs2_sweep") as schedule:
-            await ongabot.schedule_todays_cs2_sweeps_callback(context)
+        with patch("ongabot.cs2.resultssweep.schedule_cs2_sweep") as schedule:
+            await resultssweep.schedule_todays_cs2_sweeps_callback(context)
 
         schedule.assert_called_once()
         self.assertEqual(schedule.call_args.args[1:], (123, datetime.now(UTC).date(), START_TIME, UTC))
@@ -352,24 +356,24 @@ class ScheduleTodaysCs2SweepsTest(unittest.IsolatedAsyncioTestCase):
     async def test_skips_a_chat_without_an_event_today(self):
         context = self._context(None)
 
-        with patch("ongabot.ongabot.schedule_cs2_sweep") as schedule:
-            await ongabot.schedule_todays_cs2_sweeps_callback(context)
+        with patch("ongabot.cs2.resultssweep.schedule_cs2_sweep") as schedule:
+            await resultssweep.schedule_todays_cs2_sweeps_callback(context)
 
         schedule.assert_not_called()
 
     async def test_skips_a_cancelled_event(self):
         context = self._context(self._event(cancelled=True))
 
-        with patch("ongabot.ongabot.schedule_cs2_sweep") as schedule:
-            await ongabot.schedule_todays_cs2_sweeps_callback(context)
+        with patch("ongabot.cs2.resultssweep.schedule_cs2_sweep") as schedule:
+            await resultssweep.schedule_todays_cs2_sweeps_callback(context)
 
         schedule.assert_not_called()
 
     async def test_skips_an_event_whose_results_are_already_final(self):
         context = self._context(self._event(reported=True))
 
-        with patch("ongabot.ongabot.schedule_cs2_sweep") as schedule:
-            await ongabot.schedule_todays_cs2_sweeps_callback(context)
+        with patch("ongabot.cs2.resultssweep.schedule_cs2_sweep") as schedule:
+            await resultssweep.schedule_todays_cs2_sweeps_callback(context)
 
         schedule.assert_not_called()
 
