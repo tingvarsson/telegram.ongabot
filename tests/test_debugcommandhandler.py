@@ -20,8 +20,19 @@ ADMIN_ID = 7
 OTHER_CHAT_ID = 4242
 
 
+def _only_for(user_id):
+    """The fields that make an answer visible to one user only."""
+    return {
+        "ephemeral_message_parameters": {"receiver_user_id": user_id},
+        "reply_parameters": {"ephemeral_message_id": 55},
+    }
+
+
 def _update(user_id=ADMIN_ID):
     update = MagicMock()
+    update.message.chat.type = TelegramChat.SUPERGROUP
+    update.message.from_user.id = user_id
+    update.message.api_kwargs = {"ephemeral_message_id": 55}
     update.message.reply_text = AsyncMock()
     update.effective_chat.id = CHAT_ID
     update.effective_user.id = user_id
@@ -66,7 +77,7 @@ class DebugCommandHandlerTest(unittest.IsolatedAsyncioTestCase):
     def _reply(self, update):
         update.message.reply_text.assert_awaited_once()
         call = update.message.reply_text.await_args
-        self.assertEqual(call.kwargs, {"parse_mode": ParseMode.MARKDOWN_V2})
+        self.assertEqual(call.kwargs, {"parse_mode": ParseMode.MARKDOWN_V2, "api_kwargs": _only_for(ADMIN_ID)})
         return check_markdown_v2(call.args[0])
 
     async def test_a_non_admin_is_refused_like_authorize(self):
@@ -75,7 +86,9 @@ class DebugCommandHandlerTest(unittest.IsolatedAsyncioTestCase):
 
         await self._run(update, context)
 
-        update.message.reply_text.assert_awaited_once_with("You are not allowed to do that.")
+        update.message.reply_text.assert_awaited_once_with(
+            "You are not allowed to do that.", parse_mode=None, api_kwargs=_only_for(8)
+        )
         context.job_queue.jobs.assert_not_called()
 
     async def test_an_unknown_chat_is_answered_but_not_created(self):

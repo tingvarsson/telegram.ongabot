@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `/debug` shows bot admins the chat's schedule, open events, pending jobs and database size.
+  Only the one who sends it sees the command and the answer.
 
 ### Fixed
 

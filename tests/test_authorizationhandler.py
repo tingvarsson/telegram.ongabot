@@ -17,6 +17,7 @@ def _update(text=None, callback_data=None, private=False):
     update.effective_user.id = USER_ID
     update.effective_message.text = text
     update.effective_message.reply_text = AsyncMock()
+    update.effective_message.api_kwargs = {}
     if callback_data is None:
         update.callback_query = None
     else:

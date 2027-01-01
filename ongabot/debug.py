@@ -1,7 +1,7 @@
 """The /debug message: what the bot has stored and scheduled for one chat.
 
-Meant to be read in the chat itself, so it never shows ids, internal job names, file paths or
-anything about another chat.
+Only the bot admin who asks sees it, but it may get copied elsewhere, so it never shows ids,
+internal job names, file paths or anything about another chat.
 """
 
 import logging

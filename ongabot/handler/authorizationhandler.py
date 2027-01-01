@@ -10,6 +10,7 @@ from utils.auth import get_bot_admins
 from utils.commands import PRIVATE_COMMAND_NAMES, PRIVATE_COMMANDS
 from utils.dm import DM_PICK_PREFIX
 from utils.log import log
+from utils.privatereply import ephemeral_id, reply_privately
 from utils.statistics import CALLBACK_DATA_PREFIX as STATS_SORT_PREFIX
 from utils.updatesummary import command_of, update_kind
 
@@ -70,6 +71,9 @@ async def callback(update: Update, context: CallbackContext) -> None:
         chat.type,
     )
     msg = update.effective_message
-    if msg:
+    if msg and ephemeral_id(msg) is not None:
+        # The group didn't see the command, so it must not see the refusal either.
+        await reply_privately(msg, NOT_ENABLED)
+    elif msg:
         await msg.reply_text(PRIVATE_CHAT_HINT if private else NOT_ENABLED)
     raise ApplicationHandlerStop()
