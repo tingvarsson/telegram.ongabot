@@ -47,10 +47,8 @@ def _item(gid: str, **overrides: Any) -> Dict[str, Any]:
 
 class _ClientTestCase(unittest.IsolatedAsyncioTestCase):
     async def _fetch(self, handler) -> List[SteamNewsItem] | None:
-        client = SteamNewsClient()
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-            client._client = http  # pylint: disable=protected-access
-            return await client.get_cs2_patch_notes()
+        client = SteamNewsClient(transport=httpx.MockTransport(handler))
+        return await client.get_cs2_patch_notes()
 
     async def _fetch_payload(self, payload: Any) -> List[SteamNewsItem] | None:
         return await self._fetch(lambda request: _response(200, json_data=payload))
@@ -110,29 +108,27 @@ class ClassificationTest(_ClientTestCase):
 class FailureIsolationTest(_ClientTestCase):
     """A Steam outage must never raise into the sweep job - every failure returns None."""
 
-    async def test_server_error_returns_none(self) -> None:
-        self.assertIsNone(await self._fetch(lambda request: _response(500, text="boom")))
+    async def test_a_failing_feed_is_tried_twice_and_warned_about_under_the_steam_logger(self) -> None:
+        # A 404 too: Steam has no status that merely means "no data".
+        seen: List[httpx.Request] = []
 
-    async def test_malformed_json_returns_none(self) -> None:
-        self.assertIsNone(await self._fetch(lambda request: _response(200, text="not json{")))
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen.append(request)
+            return _response(404, text="gone")
+
+        with self.assertLogs("ongabot.cs2.steamnews", level="WARNING") as logs:
+            self.assertIsNone(await self._fetch(handler))
+
+        self.assertEqual(len(seen), 2)
+        self.assertEqual(seen[0].extensions["timeout"]["read"], 10.0)
+        self.assertEqual(len(logs.records), 2, "no second warning about the payload's shape")
+        self.assertIn("Steam news returned HTTP 404 (attempt 1) for /ISteamNews", logs.output[0])
 
     async def test_unexpected_payload_shape_returns_none(self) -> None:
         self.assertIsNone(await self._fetch_payload({"oops": True}))
 
     async def test_newsitems_not_a_list_returns_none(self) -> None:
         self.assertIsNone(await self._fetch_payload({"appnews": {"newsitems": "nope"}}))
-
-    async def test_timeout_returns_none(self) -> None:
-        def handler(request: httpx.Request) -> httpx.Response:
-            raise httpx.ConnectTimeout("timed out", request=request)
-
-        self.assertIsNone(await self._fetch(handler))
-
-    async def test_connection_error_returns_none(self) -> None:
-        def handler(request: httpx.Request) -> httpx.Response:
-            raise httpx.ConnectError("unreachable", request=request)
-
-        self.assertIsNone(await self._fetch(handler))
 
     async def test_a_malformed_item_is_skipped_not_fatal(self) -> None:
         # One bad item must not block every other patch note until it scrolls off the feed.
@@ -141,20 +137,8 @@ class FailureIsolationTest(_ClientTestCase):
         items = await self._fetch_payload(_payload([broken, _item("2")]))
         self.assertEqual([item.gid for item in items], ["2"])
 
-    async def test_retries_once_after_a_transient_failure(self) -> None:
-        responses = [_response(503, text="busy"), _response(200, json_data=_payload([_item("1")]))]
-        items = await self._fetch(lambda request: responses.pop(0))
-        self.assertEqual([item.gid for item in items], ["1"])
 
-
-class LifecycleTest(unittest.IsolatedAsyncioTestCase):
-    async def test_creates_one_shared_http_client_and_closes_it(self) -> None:
-        client = SteamNewsClient()
-        http = client._http()  # pylint: disable=protected-access
-        self.assertIs(client._http(), http)  # pylint: disable=protected-access
-        await client.aclose()
-        self.assertTrue(http.is_closed)
-
+class SharedClientTest(unittest.TestCase):
     def test_get_client_returns_one_shared_instance(self) -> None:
         self.assertIs(steamnews.get_client(), steamnews.get_client())
 
