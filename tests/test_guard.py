@@ -60,6 +60,7 @@ class EditedCommandTest(unittest.IsolatedAsyncioTestCase):
 
                     errors = [r for r in logs.records if r.levelno >= logging.ERROR]
                     self.assertEqual([r.name for r in errors], [handler.callback.__module__])
+                    self.assertIn(f"Received /{command} command without message", errors[0].getMessage())
                     self.assertEqual(bot.method_calls, [])
                     self.assertEqual(context.bot_data.method_calls, [])
 
@@ -80,6 +81,32 @@ class CommandNeedsTest(unittest.IsolatedAsyncioTestCase):
                 await _callback(command)(update, context)
 
                 update.message.reply_text.assert_awaited_once_with("Nice try. Bots are born verified.")
+
+    async def _assert_stopped(self, command, context, missing):
+        update = MagicMock()
+        update.message.reply_text = AsyncMock()
+
+        with self.assertLogs(level=logging.DEBUG) as logs:
+            await _callback(command)(update, context)
+
+        errors = [r.getMessage() for r in logs.records if r.levelno >= logging.ERROR]
+        self.assertEqual(errors, [f"Received /{command} command without {missing}"])
+        update.message.reply_text.assert_not_awaited()
+        self.assertEqual(context.bot_data.method_calls, [])
+
+    async def test_schedule_does_nothing_without_a_job_queue(self):
+        context = MagicMock()
+        context.job_queue = None
+        context.args = []
+
+        await self._assert_stopped("schedule", context, "job queue")
+
+    async def test_linksteam_does_nothing_without_user_data(self):
+        context = MagicMock()
+        context.user_data = None
+        context.args = []
+
+        await self._assert_stopped("linksteam", context, "user data")
 
 
 class RequiresTest(unittest.IsolatedAsyncioTestCase):
