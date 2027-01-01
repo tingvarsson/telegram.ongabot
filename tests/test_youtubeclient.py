@@ -2,7 +2,6 @@ import json
 import os
 import unittest
 from datetime import datetime, timedelta, timezone
-from unittest.mock import AsyncMock, patch
 
 import httpx
 
@@ -21,6 +20,13 @@ def _response(status_code, json_data=None, text=None):
     if text is not None:
         return httpx.Response(status_code, text=text, request=request)
     return httpx.Response(status_code, json=json_data, request=request)
+
+
+def _client_answering(payload):
+    """A client whose every request is answered with payload."""
+    return YouTubeClient(
+        api_key="key", transport=httpx.MockTransport(lambda request: _response(200, json_data=payload))
+    )
 
 
 class ParseIso8601DurationTest(unittest.TestCase):
@@ -42,19 +48,13 @@ class ParseIso8601DurationTest(unittest.TestCase):
 
 class SearchShortsTest(unittest.IsolatedAsyncioTestCase):
     async def test_parses_search_results(self):
-        client = YouTubeClient(api_key="key")
-        with patch.object(client, "_get", AsyncMock(return_value=_fixture("youtube_search.json"))):
-            results = await client.search_shorts("counter-strike")
+        client = _client_answering(_fixture("youtube_search.json"))
+        results = await client.search_shorts("counter-strike")
 
         self.assertEqual(len(results), 2)
         self.assertEqual(results[0].video_id, "abc123")
         self.assertEqual(results[0].title, "Insane CS2 Ace Clutch")
         self.assertEqual(results[1].video_id, "def456")
-
-    async def test_returns_none_on_request_failure(self):
-        client = YouTubeClient(api_key="key")
-        with patch.object(client, "_get", AsyncMock(return_value=None)):
-            self.assertIsNone(await client.search_shorts("counter-strike"))
 
     async def test_sends_query_and_key_as_params(self):
         seen = {}
@@ -63,10 +63,8 @@ class SearchShortsTest(unittest.IsolatedAsyncioTestCase):
             seen["params"] = dict(request.url.params)
             return _response(200, json_data={"items": []})
 
-        client = YouTubeClient(api_key="secret-key")
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-            with patch.object(client, "_client", http):
-                await client.search_shorts("linux", max_results=5)
+        client = YouTubeClient(api_key="secret-key", transport=httpx.MockTransport(handler))
+        await client.search_shorts("linux", max_results=5)
 
         self.assertEqual(seen["params"]["q"], "linux")
         self.assertEqual(seen["params"]["key"], "secret-key")
@@ -85,10 +83,8 @@ class SearchShortsTest(unittest.IsolatedAsyncioTestCase):
             seen["params"] = dict(request.url.params)
             return _response(200, json_data={"items": []})
 
-        client = YouTubeClient(api_key="key")
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-            with patch.object(client, "_client", http):
-                await client.search_shorts(*args, **kwargs)
+        client = YouTubeClient(api_key="key", transport=httpx.MockTransport(handler))
+        await client.search_shorts(*args, **kwargs)
         return seen["params"]
 
     async def test_defaults_to_fifty_results_by_view_count(self):
@@ -129,9 +125,8 @@ class SearchShortsTest(unittest.IsolatedAsyncioTestCase):
 
 class GetVideoDetailsTest(unittest.IsolatedAsyncioTestCase):
     async def test_parses_video_details_keyed_by_id(self):
-        client = YouTubeClient(api_key="key")
-        with patch.object(client, "_get", AsyncMock(return_value=_fixture("youtube_videos.json"))):
-            details = await client.get_video_details(["abc123", "def456"])
+        client = _client_answering(_fixture("youtube_videos.json"))
+        details = await client.get_video_details(["abc123", "def456"])
 
         self.assertEqual(set(details), {"abc123", "def456"})
         short = details["abc123"]
@@ -143,7 +138,6 @@ class GetVideoDetailsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(longer.duration_seconds, 65)
 
     async def test_parses_view_count_from_statistics(self):
-        client = YouTubeClient(api_key="key")
         payload = {
             "items": [
                 {
@@ -154,8 +148,8 @@ class GetVideoDetailsTest(unittest.IsolatedAsyncioTestCase):
                 }
             ]
         }
-        with patch.object(client, "_get", AsyncMock(return_value=payload)):
-            details = await client.get_video_details(["abc123"])
+        client = _client_answering(payload)
+        details = await client.get_video_details(["abc123"])
 
         self.assertEqual(details["abc123"].view_count, 1234567)
         self.assertFalse(details["abc123"].live)
@@ -167,39 +161,34 @@ class GetVideoDetailsTest(unittest.IsolatedAsyncioTestCase):
             seen["params"] = dict(request.url.params)
             return _response(200, json_data={"items": []})
 
-        client = YouTubeClient(api_key="key")
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-            with patch.object(client, "_client", http):
-                await client.get_video_details(["abc123", "def456"])
+        client = YouTubeClient(api_key="key", transport=httpx.MockTransport(handler))
+        await client.get_video_details(["abc123", "def456"])
 
         self.assertEqual(seen["params"]["part"], "snippet,contentDetails,statistics")
         self.assertEqual(seen["params"]["id"], "abc123,def456")
 
     async def test_missing_statistics_gives_zero_views(self):
-        client = YouTubeClient(api_key="key")
         payload = {"items": [{"id": "abc123", "snippet": {"title": "x"}, "contentDetails": {"duration": "PT30S"}}]}
-        with patch.object(client, "_get", AsyncMock(return_value=payload)):
-            details = await client.get_video_details(["abc123"])
+        client = _client_answering(payload)
+        details = await client.get_video_details(["abc123"])
 
         self.assertEqual(details["abc123"].view_count, 0)
         self.assertFalse(details["abc123"].live)
 
     async def test_hidden_or_malformed_view_count_gives_zero_views(self):
-        client = YouTubeClient(api_key="key")
         payload = {
             "items": [
                 {"id": "hidden", "contentDetails": {"duration": "PT30S"}, "statistics": {"likeCount": "5"}},
                 {"id": "garbled", "contentDetails": {"duration": "PT30S"}, "statistics": {"viewCount": "lots"}},
             ]
         }
-        with patch.object(client, "_get", AsyncMock(return_value=payload)):
-            details = await client.get_video_details(["hidden", "garbled"])
+        client = _client_answering(payload)
+        details = await client.get_video_details(["hidden", "garbled"])
 
         self.assertEqual(details["hidden"].view_count, 0)
         self.assertEqual(details["garbled"].view_count, 0)
 
     async def test_live_and_upcoming_broadcasts_are_flagged_live(self):
-        client = YouTubeClient(api_key="key")
         payload = {
             "items": [
                 {
@@ -210,25 +199,19 @@ class GetVideoDetailsTest(unittest.IsolatedAsyncioTestCase):
                 for video_id, state in (("live", "live"), ("upcoming", "upcoming"), ("done", "none"))
             ]
         }
-        with patch.object(client, "_get", AsyncMock(return_value=payload)):
-            details = await client.get_video_details(["live", "upcoming", "done"])
+        client = _client_answering(payload)
+        details = await client.get_video_details(["live", "upcoming", "done"])
 
         self.assertTrue(details["live"].live)
         self.assertTrue(details["upcoming"].live)
         self.assertFalse(details["done"].live)
 
-    async def test_returns_none_on_request_failure(self):
-        client = YouTubeClient(api_key="key")
-        with patch.object(client, "_get", AsyncMock(return_value=None)):
-            self.assertIsNone(await client.get_video_details(["abc123"]))
-
     async def test_video_missing_duration_is_parsed_with_zero_tags(self):
-        client = YouTubeClient(api_key="key")
         payload = {
             "items": [{"id": "abc123", "snippet": {"title": "No tags here"}, "contentDetails": {"duration": "PT30S"}}]
         }
-        with patch.object(client, "_get", AsyncMock(return_value=payload)):
-            details = await client.get_video_details(["abc123"])
+        client = _client_answering(payload)
+        details = await client.get_video_details(["abc123"])
 
         self.assertEqual(details["abc123"].tags, ())
 
@@ -237,63 +220,51 @@ class GetVideoDetailsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await client.get_video_details([]), {})
 
     async def test_unparseable_duration_returns_none(self):
-        client = YouTubeClient(api_key="key")
         payload = {
             "items": [{"id": "abc123", "snippet": {"title": "x"}, "contentDetails": {"duration": "not-a-duration"}}]
         }
-        with patch.object(client, "_get", AsyncMock(return_value=payload)):
-            self.assertIsNone(await client.get_video_details(["abc123"]))
+        client = _client_answering(payload)
+        self.assertIsNone(await client.get_video_details(["abc123"]))
 
 
 class YouTubeFailureIsolationTest(unittest.IsolatedAsyncioTestCase):
     """A YouTube API outage must never raise into the /short handler - every failure returns None."""
 
-    async def _search_through(self, handler):
-        client = YouTubeClient(api_key="key")
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-            with patch.object(client, "_client", http):
-                return await client.search_shorts("linux")
+    async def test_a_rejected_request_is_tried_twice_and_warned_about_under_the_youtube_logger(self):
+        # Without a key YouTube answers 400, and no key parameter is sent. A 404 is a failure too.
+        for status in (400, 404):
+            seen = []
 
-    async def test_server_error_returns_none(self):
-        self.assertIsNone(await self._search_through(lambda request: _response(500, text="boom")))
+            def handler(request, status=status, seen=seen):
+                seen.append(request)
+                return _response(status, text="API key missing")
 
-    async def test_malformed_json_returns_none(self):
-        self.assertIsNone(await self._search_through(lambda request: _response(200, text="not json{")))
+            client = YouTubeClient(transport=httpx.MockTransport(handler))
 
-    async def test_timeout_returns_none(self):
-        def handler(request):
-            raise httpx.ConnectTimeout("timed out", request=request)
+            with self.assertLogs("ongabot.youtube.client", level="WARNING") as logs:
+                self.assertIsNone(await client.search_shorts("linux"))
 
-        self.assertIsNone(await self._search_through(handler))
+            self.assertEqual(len(seen), 2)
+            self.assertNotIn("key", seen[0].url.params)
+            self.assertEqual(seen[0].extensions["timeout"]["read"], 10.0)
+            self.assertEqual(len(logs.records), 2, "no second warning about the response's shape")
+            self.assertIn(f"YouTube returned HTTP {status} (attempt 1) for /search", logs.output[0])
 
-    async def test_bad_request_without_api_key_returns_none(self):
-        self.assertIsNone(await self._search_through(lambda request: _response(400, text="API key missing")))
+    async def test_video_details_are_none_when_the_request_fails(self):
+        transport = httpx.MockTransport(lambda request: _response(500, text="boom"))
+        client = YouTubeClient(api_key="key", transport=transport)
+
+        self.assertIsNone(await client.get_video_details(["abc123"]))
 
 
 class YouTubeSchemaDriftTest(unittest.IsolatedAsyncioTestCase):
     async def test_search_item_missing_video_id_returns_none(self):
-        client = YouTubeClient(api_key="key")
-        with patch.object(client, "_get", AsyncMock(return_value={"items": [{"snippet": {"title": "x"}}]})):
-            self.assertIsNone(await client.search_shorts("linux"))
+        client = _client_answering({"items": [{"snippet": {"title": "x"}}]})
+        self.assertIsNone(await client.search_shorts("linux"))
 
     async def test_search_response_that_is_a_list_returns_none(self):
-        client = YouTubeClient(api_key="key")
-        with patch.object(client, "_get", AsyncMock(return_value=[])):
-            self.assertIsNone(await client.search_shorts("linux"))
-
-
-class YouTubeLifecycleTest(unittest.IsolatedAsyncioTestCase):
-    async def test_creates_one_shared_http_client_and_closes_it(self):
-        client = YouTubeClient(api_key="key")
-
-        first = client._http()  # pylint: disable=protected-access
-        self.assertIs(client._http(), first)  # pylint: disable=protected-access
-
-        await client.aclose()
-        self.assertTrue(first.is_closed)
-
-    async def test_aclose_is_harmless_when_nothing_was_opened(self):
-        await YouTubeClient(api_key="key").aclose()
+        client = _client_answering([])
+        self.assertIsNone(await client.search_shorts("linux"))
 
 
 if __name__ == "__main__":

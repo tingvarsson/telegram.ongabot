@@ -5,6 +5,7 @@ from pathlib import Path
 from telegram import Update
 from telegram.ext import CallbackContext, CommandHandler
 
+from utils.commands import ONGA
 from utils.log import log
 
 _ONGA_JPG = Path(__file__).parent.parent / "onga.jpg"
@@ -14,7 +15,7 @@ class OngaCommandHandler(CommandHandler):
     """Handler for /onga command"""
 
     def __init__(self) -> None:
-        super().__init__("onga", callback=callback)
+        super().__init__(ONGA.command, callback=callback)
 
 
 @log

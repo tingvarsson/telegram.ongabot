@@ -7,6 +7,7 @@ from telegram.ext import CallbackContext, CommandHandler
 
 from cs2.steamid import parse_steam64
 from utils.commands import LINKSTEAM
+from utils.guard import Need, requires
 from utils.log import log
 
 _logger = logging.getLogger(__name__)
@@ -16,24 +17,17 @@ class LinkSteamCommandHandler(CommandHandler):
     """Handler for /linksteam command."""
 
     def __init__(self) -> None:
-        super().__init__("linksteam", callback)
+        super().__init__(LINKSTEAM.command, callback)
 
 
 @log
+@requires(LINKSTEAM.command, Need.USER, Need.USER_DATA)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Link the calling user's Steam account, so their CS2 games are recognised.
 
     Self-service by design: linking publishes this user's match stats to the chat, so it is
     their own consent to give and nobody else's.
     """
-    if update.message is None or update.effective_user is None:
-        _logger.error("Received /linksteam command without message or effective user")
-        return
-
-    if context.user_data is None:
-        _logger.error("Received /linksteam command without user data in context")
-        return
-
     args = context.args or []
     if not args:
         await update.message.reply_text(LINKSTEAM.usage)

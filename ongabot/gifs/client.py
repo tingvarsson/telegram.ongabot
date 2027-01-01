@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 
 import httpx
 
+from utils.fetch import JsonFetcher
 from utils.secret import read_secret
 
 _logger = logging.getLogger(__name__)
@@ -24,6 +25,8 @@ BASE_URL = "https://api.giphy.com/v1/gifs"
 
 # Short, since a vote reply or poke waits on the search before it is sent.
 TIMEOUT_SECONDS = 5.0
+# No retry: a GIF that is slow to find is not worth holding the message for.
+MAX_ATTEMPTS = 1
 # Giphy's content rating cap. The group is adults, but the bot posts unprompted.
 RATING = "pg-13"
 # How many results one search returns to pick from.
@@ -64,29 +67,26 @@ class GiphyClient:
     beta or production API key from developers.giphy.com, set via GIPHY_API_KEY.
     """
 
-    def __init__(self, api_key: Optional[str], base_url: str = BASE_URL) -> None:
+    def __init__(
+        self,
+        api_key: Optional[str],
+        base_url: str = BASE_URL,
+        transport: Optional[httpx.AsyncBaseTransport] = None,
+    ) -> None:
         self._api_key = api_key
-        self._base_url = base_url.rstrip("/")
-        # Created on first use so constructing a client never opens a connection pool, and so
-        # tests can substitute their own transport before anything is allocated.
-        self._client: Optional[httpx.AsyncClient] = None
+        self._fetcher = JsonFetcher(
+            service="Giphy",
+            logger=_logger,
+            base_url=base_url,
+            timeout=TIMEOUT_SECONDS,
+            attempts=MAX_ATTEMPTS,
+            transport=transport,
+        )
 
     @property
     def has_key(self) -> bool:
         """Whether an API key is set, without which every search comes back empty-handed."""
         return bool(self._api_key)
-
-    def _http(self) -> httpx.AsyncClient:
-        """Return the shared AsyncClient, creating it on first use."""
-        if self._client is None:
-            self._client = httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
-        return self._client
-
-    async def aclose(self) -> None:
-        """Close the underlying connection pool."""
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
 
     async def search(self, query: str) -> Optional[List[Gif]]:
         """Search GIFs for query, most relevant first, or None if unavailable.
@@ -98,19 +98,8 @@ class GiphyClient:
             return None
 
         params = {"api_key": self._api_key, "q": query, "rating": RATING, "limit": str(SEARCH_LIMIT)}
-        try:
-            response = await self._http().get(f"{self._base_url}/search", params=params, timeout=TIMEOUT_SECONDS)
-        except httpx.HTTPError as e:
-            _logger.warning("Giphy search failed for query=%r: %s", query, e)
-            return None
-        if response.status_code >= 400:
-            _logger.warning("Giphy returned HTTP %d for query=%r", response.status_code, query)
-            return None
-
-        try:
-            payload = response.json()
-        except ValueError as e:
-            _logger.warning("Giphy returned malformed JSON for query=%r: %s", query, e)
+        payload = await self._fetcher.fetch("/search", params, subject=f"query={query!r}")
+        if payload is None:
             return None
         if not isinstance(payload, dict) or not isinstance(payload.get("data"), list):
             _logger.warning("Giphy search response for query=%r was not the expected shape", query)

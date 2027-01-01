@@ -60,4 +60,4 @@ class ChangelogCommandHandler(CommandHandler):
     """Handler for /changelog command."""
 
     def __init__(self) -> None:
-        super().__init__("changelog", callback)
+        super().__init__(CHANGELOG.command, callback)

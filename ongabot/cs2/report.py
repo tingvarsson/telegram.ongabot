@@ -1,7 +1,7 @@
 """Tie a Chat and an Event to a rendered CS2 results message.
 
 The one place that knows how the pieces fit together, so the /cs2 command and the sweep job
-in ongabot.py cannot drift apart.
+in cs2/resultssweep.py cannot drift apart.
 """
 
 import logging

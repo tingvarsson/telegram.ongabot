@@ -11,6 +11,7 @@ from chat import Chat
 from shrink import render_shrink_message
 from utils.commands import SHRINK
 from utils.dm import is_private_chat, resolve_group
+from utils.guard import requires
 from utils.log import log
 
 _logger = logging.getLogger(__name__)
@@ -20,7 +21,7 @@ class ShrinkCommandHandler(CommandHandler):
     """Handler for /shrink command."""
 
     def __init__(self) -> None:
-        super().__init__("shrink", callback)
+        super().__init__(SHRINK.command, callback)
 
 
 async def send_shrink(message: Message, chat: Chat, user: Optional[User], username: Optional[str] = None) -> None:
@@ -82,12 +83,9 @@ def _patient(update: Update, context: CallbackContext) -> Tuple[Optional[User], 
 
 
 @log
+@requires(SHRINK.command)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Reply with a mock diagnosis from someone's voting history, as result of /shrink"""
-    if update.message is None or update.effective_chat is None:
-        _logger.error("Received /shrink command without message or effective chat")
-        return
-
     try:
         user, username = _patient(update, context)
     except ValueError as e:

@@ -6,9 +6,9 @@ from telegram import CallbackQuery, Chat, ChatMemberLeft, ChatMemberMember, Chat
 from telegram import Update, User
 from telegram.constants import ChatType
 
+from ongabot.handler import register_handlers
 from ongabot.handler.authorizationhandler import AuthorizationHandler
 from ongabot.handler.updatelogginghandler import UpdateLoggingHandler, callback
-from ongabot.ongabot import register_handlers
 from ongabot.utils.updatesummary import command_of, describe_update
 from tests.test_commands import _RecordingApplication
 
@@ -110,9 +110,8 @@ class RegistrationTest(unittest.TestCase):
     def test_update_logging_runs_before_the_authorization_gate(self):
         app = _RecordingApplication()
         register_handlers(app)
-        # By name: register_handlers imports these as handler.*, a separate module from ongabot.handler.*.
-        groups = {type(handler).__name__: group for handler, group in app.handlers}
-        self.assertLess(groups[UpdateLoggingHandler.__name__], groups[AuthorizationHandler.__name__])
+        groups = {type(handler): group for handler, group in app.handlers}
+        self.assertLess(groups[UpdateLoggingHandler], groups[AuthorizationHandler])
 
 
 if __name__ == "__main__":

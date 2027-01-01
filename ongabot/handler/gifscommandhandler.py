@@ -8,6 +8,7 @@ from telegram.ext import CallbackContext, CommandHandler
 from chat import Chat
 from gifs.client import get_client
 from utils.commands import GIFS
+from utils.guard import requires
 from utils.log import log
 
 _logger = logging.getLogger(__name__)
@@ -23,7 +24,7 @@ class GifsCommandHandler(CommandHandler):
     """Handler for /gifs command"""
 
     def __init__(self) -> None:
-        super().__init__("gifs", callback=callback)
+        super().__init__(GIFS.command, callback=callback)
 
 
 def _state(chat: Chat) -> str:
@@ -38,12 +39,9 @@ def _footer(chat: Chat) -> str:
 
 
 @log
+@requires(GIFS.command)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Show or switch the GIFs at the bot's big moments, as result of /gifs [on|off]"""
-    if update.message is None or update.effective_chat is None:
-        _logger.error("Received /gifs command without message or effective chat")
-        return
-
     chat: Chat = context.bot_data.get_chat(update.effective_chat.id)
     args = context.args or []
 

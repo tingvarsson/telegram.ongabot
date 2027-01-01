@@ -11,6 +11,7 @@ from botdata import BotData
 from cs2.patchnotesformat import render_patch_notes_html
 from cs2.steamnews import get_client as get_steam_news_client
 from utils.commands import CS2PATCHES
+from utils.guard import requires
 from utils.htmlblocks import send_html_with_fallback
 from utils.log import log
 
@@ -23,7 +24,7 @@ class Cs2PatchesCommandHandler(CommandHandler):
     def __init__(self) -> None:
         # Non-blocking: turning it on fetches from Steam, which can take up to ~20 s when Steam
         # is slow, and the application processes updates one at a time otherwise.
-        super().__init__("cs2patches", callback, block=False)
+        super().__init__(CS2PATCHES.command, callback, block=False)
 
 
 async def _post_latest_patch_note(
@@ -60,12 +61,9 @@ async def _post_latest_patch_note(
 
 
 @log
+@requires(CS2PATCHES.command)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Turn CS2 patch-note posts on or off for this chat, as result of /cs2patches"""
-    if update.message is None or update.effective_chat is None:
-        _logger.error("Received /cs2patches command without message or effective chat")
-        return
-
     args = context.args or []
     if len(args) != 1 or args[0].lower() not in ("on", "off"):
         await update.message.reply_text(CS2PATCHES.usage)

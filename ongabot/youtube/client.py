@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import httpx
 
+from utils.fetch import JsonFetcher
 from utils.secret import read_secret
 
 _logger = logging.getLogger(__name__)
@@ -124,50 +125,28 @@ class YouTubeClient:
     "YouTube Data API v3" - set via YOUTUBE_API_KEY.
     """
 
-    def __init__(self, api_key: Optional[str] = None, base_url: str = BASE_URL) -> None:
+    def __init__(
+        self,
+        api_key: Optional[str] = None,
+        base_url: str = BASE_URL,
+        transport: Optional[httpx.AsyncBaseTransport] = None,
+    ) -> None:
         self._api_key = api_key
-        self._base_url = base_url.rstrip("/")
-        # Created on first use so constructing a client never opens a connection pool, and so
-        # tests can substitute their own transport before anything is allocated.
-        self._client: Optional[httpx.AsyncClient] = None
-
-    def _http(self) -> httpx.AsyncClient:
-        """Return the shared AsyncClient, creating it on first use."""
-        if self._client is None:
-            self._client = httpx.AsyncClient(timeout=TIMEOUT_SECONDS)
-        return self._client
-
-    async def aclose(self) -> None:
-        """Close the underlying connection pool."""
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
+        self._fetcher = JsonFetcher(
+            service="YouTube",
+            logger=_logger,
+            base_url=base_url,
+            timeout=TIMEOUT_SECONDS,
+            attempts=MAX_ATTEMPTS,
+            transport=transport,
+        )
 
     async def _get(self, path: str, params: Dict[str, str]) -> Optional[Any]:
-        """GET a path and return decoded JSON, or None on any failure whatsoever."""
-        url = f"{self._base_url}{path}"
+        """GET a path with the API key, if any, and return decoded JSON, or None on any failure."""
         request_params = dict(params)
         if self._api_key:
             request_params["key"] = self._api_key
-
-        for attempt in range(1, MAX_ATTEMPTS + 1):
-            try:
-                response = await self._http().get(url, params=request_params, timeout=TIMEOUT_SECONDS)
-            except httpx.HTTPError as e:
-                _logger.warning("YouTube request failed (attempt %d) for %s: %s", attempt, path, e)
-                continue
-
-            if response.status_code >= 400:
-                _logger.warning("YouTube returned HTTP %d (attempt %d) for %s", response.status_code, attempt, path)
-                continue
-
-            try:
-                return response.json()
-            except ValueError as e:
-                _logger.warning("YouTube returned malformed JSON for %s: %s", path, e)
-                return None
-
-        return None
+        return await self._fetcher.fetch(path, request_params)
 
     async def search_shorts(
         self,

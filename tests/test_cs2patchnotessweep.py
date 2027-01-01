@@ -8,6 +8,7 @@ from telegram.error import ChatMigrated, Forbidden, TelegramError
 
 from ongabot import ongabot
 from ongabot.botdata import BotData
+from ongabot.cs2 import patchnotessweep
 from ongabot.cs2.steamnews import SteamNewsItem
 
 
@@ -33,21 +34,21 @@ def _sent_chats(send: AsyncMock) -> set:
 class PollIntervalTest(unittest.TestCase):
     def test_defaults_to_twenty_minutes(self) -> None:
         with patch.dict(os.environ, {}, clear=True):
-            self.assertEqual(ongabot.cs2_patchnotes_poll_interval(), datetime.timedelta(minutes=20))
+            self.assertEqual(patchnotessweep.cs2_patchnotes_poll_interval(), datetime.timedelta(minutes=20))
 
     def test_env_var_overrides_the_default(self) -> None:
         with patch.dict(os.environ, {"CS2_PATCHNOTES_POLL_MINUTES": "15"}):
-            self.assertEqual(ongabot.cs2_patchnotes_poll_interval(), datetime.timedelta(minutes=15))
+            self.assertEqual(patchnotessweep.cs2_patchnotes_poll_interval(), datetime.timedelta(minutes=15))
 
     def test_malformed_value_falls_back_with_a_warning(self) -> None:
         with patch.dict(os.environ, {"CS2_PATCHNOTES_POLL_MINUTES": "soon"}):
-            with self.assertLogs(ongabot.logger, level="WARNING"):
-                self.assertEqual(ongabot.cs2_patchnotes_poll_interval(), datetime.timedelta(minutes=20))
+            with self.assertLogs(patchnotessweep.logger, level="WARNING"):
+                self.assertEqual(patchnotessweep.cs2_patchnotes_poll_interval(), datetime.timedelta(minutes=20))
 
     def test_non_positive_value_falls_back(self) -> None:
         with patch.dict(os.environ, {"CS2_PATCHNOTES_POLL_MINUTES": "0"}):
-            with self.assertLogs(ongabot.logger, level="WARNING"):
-                self.assertEqual(ongabot.cs2_patchnotes_poll_interval(), datetime.timedelta(minutes=20))
+            with self.assertLogs(patchnotessweep.logger, level="WARNING"):
+                self.assertEqual(patchnotessweep.cs2_patchnotes_poll_interval(), datetime.timedelta(minutes=20))
 
 
 class AnnounceCs2PatchNotesTest(unittest.IsolatedAsyncioTestCase):
@@ -57,8 +58,8 @@ class AnnounceCs2PatchNotesTest(unittest.IsolatedAsyncioTestCase):
 
     async def _announce(self, send) -> AsyncMock:
         sender = AsyncMock(side_effect=send)
-        with patch("ongabot.ongabot.send_html_with_fallback", sender):
-            await ongabot._announce_cs2_patch_notes(AsyncMock(), self.bot_data, [_item("1")], [101, 202])
+        with patch("ongabot.cs2.patchnotessweep.send_html_with_fallback", sender):
+            await patchnotessweep._announce_cs2_patch_notes(AsyncMock(), self.bot_data, [_item("1")], [101, 202])
         return sender
 
     async def test_sends_to_every_recipient(self) -> None:
@@ -109,10 +110,10 @@ class Cs2PatchNotesSweepTest(unittest.IsolatedAsyncioTestCase):
         client = MagicMock()
         client.get_cs2_patch_notes = AsyncMock(return_value=fetched)
         send = AsyncMock(side_effect=send_side_effect)
-        with patch("ongabot.ongabot.get_steam_news_client", return_value=client), patch(
-            "ongabot.ongabot.send_html_with_fallback", send
+        with patch("ongabot.cs2.patchnotessweep.get_steam_news_client", return_value=client), patch(
+            "ongabot.cs2.patchnotessweep.send_html_with_fallback", send
         ):
-            await ongabot.cs2_patchnotes_sweep_callback(context)
+            await patchnotessweep.cs2_patchnotes_sweep_callback(context)
         return send
 
     async def test_new_patches_are_marked_seen_before_the_first_send(self) -> None:

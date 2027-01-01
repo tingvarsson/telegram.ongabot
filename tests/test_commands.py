@@ -3,7 +3,7 @@ import unittest
 
 from telegram.ext import CommandHandler
 
-from ongabot.ongabot import register_handlers
+from ongabot.handler import register_handlers
 from ongabot.utils.commands import (
     ALL_COMMANDS,
     BOT_DESCRIPTION,
@@ -81,6 +81,21 @@ class CommandRegistrationTest(unittest.TestCase):
     def test_no_command_is_documented_twice(self):
         names = [cmd.command for cmd in ALL_COMMANDS]
         self.assertEqual(len(names), len(set(names)))
+
+
+class NonBlockingCommandsTest(unittest.TestCase):
+    """Only the commands that wait on a slow outside service run alongside other updates."""
+
+    def test_exactly_short_and_cs2patches_are_non_blocking(self):
+        app = _RecordingApplication()
+        register_handlers(app)
+        non_blocking = [
+            command
+            for handler, _ in app.handlers
+            if not handler.block
+            for command in getattr(handler, "commands", [type(handler).__name__])
+        ]
+        self.assertEqual(sorted(non_blocking), ["cs2patches", "short"])
 
 
 class PrivateCommandsTest(unittest.TestCase):
