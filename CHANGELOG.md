@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Editing an old `/authorize` or `/deauthorize` message no longer changes whether the chat is authorized.
 - Commands from a chat that isn't authorized no longer run when the bot fails to send its refusal.
+- The log no longer shows the bot token when Telegram rejects it at startup.
 
 ## [1.17.0] - 2026-12-31
 

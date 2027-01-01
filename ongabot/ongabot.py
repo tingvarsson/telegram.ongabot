@@ -40,6 +40,8 @@ logging.basicConfig(
 )
 # API URLs contain the bot token and are logged by python-telegram-bot (DEBUG) and httpx (INFO).
 log.redact_tokens_in_logs()
+# A crash's traceback can hold the token too, and would not pass through the log by itself.
+log.log_uncaught_exceptions()
 log.quiet_noisy_library_logs()
 logger = logging.getLogger(__name__)
 
@@ -343,6 +345,7 @@ def main() -> None:
     if not api_token:
         logger.error("No bot token: set API_TOKEN, or API_TOKEN_FILE to a file holding it. Exiting.")
         return
+    log.mask_token(api_token)
     # Created now rather than at the first big moment, so a missing GIPHY_API_KEY is logged at startup.
     get_giphy_client()
 

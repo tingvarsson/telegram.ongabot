@@ -4,7 +4,9 @@ import functools
 import inspect
 import logging
 import re
+import sys
 import traceback
+from types import TracebackType
 from typing import Any, Callable, TypeVar, cast
 
 F = TypeVar("F", bound=Callable[..., Any])  # pylint: disable=invalid-name
@@ -18,10 +20,23 @@ TOKEN_PLACEHOLDER = "<bot-token>"
 # "api_key=", so httpx's INFO request log would otherwise print it with every search.
 _API_KEY_PARAM = re.compile(r"([?&](?:api_)?key=)[^&\s'\"]+")
 API_KEY_PLACEHOLDER = "<api-key>"
+# The configured token, masked whatever it looks like: a mistyped one, or another secret put in its
+# place, doesn't match _BOT_TOKEN, and Telegram's refusal of it quotes it.
+_known_tokens: set[str] = set()
+# Anything shorter is no secret, and masking it would garble ordinary words in the log.
+_MIN_TOKEN_LENGTH = 8
+
+
+def mask_token(token: str) -> None:
+    """Mask this exact token in the log from now on."""
+    if len(token) >= _MIN_TOKEN_LENGTH:
+        _known_tokens.add(token)
 
 
 def _redact(text: str) -> str:
     """Mask bot tokens and key= and api_key= query parameters in text."""
+    for token in _known_tokens:
+        text = text.replace(token, TOKEN_PLACEHOLDER)
     return _API_KEY_PARAM.sub(r"\g<1>" + API_KEY_PLACEHOLDER, _BOT_TOKEN.sub(TOKEN_PLACEHOLDER, text))
 
 
@@ -49,6 +64,25 @@ def redact_tokens_in_logs() -> None:
     """
     for handler in logging.getLogger().handlers:
         handler.addFilter(TokenRedactingFilter())
+
+
+def _log_uncaught(exc_type: type[BaseException], exception: BaseException, exc_traceback: TracebackType | None) -> None:
+    """sys.excepthook that logs what is about to end the process, instead of printing it."""
+    if not issubclass(exc_type, Exception):
+        sys.__excepthook__(exc_type, exception, exc_traceback)  # Ctrl-C and the like
+        return
+    logging.getLogger(__name__).critical(
+        "Stopped by an unexpected error", exc_info=(exc_type, exception, exc_traceback)
+    )
+
+
+def log_uncaught_exceptions() -> None:
+    """Send a crash's traceback through the log, where redact_tokens_in_logs() masks it.
+
+    Python prints it straight to stderr otherwise, past every log filter, and the error for a bot
+    token that Telegram rejects quotes the token. The exit code stays 1.
+    """
+    sys.excepthook = _log_uncaught
 
 
 # Libraries that log routine activity at INFO, which would bury the bot's own lines.
