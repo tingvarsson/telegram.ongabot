@@ -23,7 +23,7 @@ class Cs2PatchesCommandHandler(CommandHandler):
     def __init__(self) -> None:
         # Non-blocking: turning it on fetches from Steam, which can take up to ~20 s when Steam
         # is slow, and the application processes updates one at a time otherwise.
-        super().__init__("cs2patches", callback, block=False)
+        super().__init__(CS2PATCHES.command, callback, block=False)
 
 
 async def _post_latest_patch_note(

@@ -35,7 +35,7 @@ class ShortCommandHandler(CommandHandler):
     def __init__(self) -> None:
         # Non-blocking: a cache miss makes a search plus a videos.list call to YouTube, which
         # can take a few seconds, and the application processes updates one at a time otherwise.
-        super().__init__("short", callback, block=False)
+        super().__init__(SHORT.command, callback, block=False)
 
 
 def format_views(count: int) -> str:

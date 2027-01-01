@@ -23,7 +23,7 @@ class GifsCommandHandler(CommandHandler):
     """Handler for /gifs command"""
 
     def __init__(self) -> None:
-        super().__init__("gifs", callback=callback)
+        super().__init__(GIFS.command, callback=callback)
 
 
 def _state(chat: Chat) -> str:

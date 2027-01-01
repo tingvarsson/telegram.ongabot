@@ -19,7 +19,7 @@ class LeaderboardCommandHandler(CommandHandler):
     """Handler for /leaderboard command."""
 
     def __init__(self) -> None:
-        super().__init__("leaderboard", callback)
+        super().__init__(LEADERBOARD.command, callback)
 
 
 async def send_leaderboard(message: Message, chat: Chat) -> None:

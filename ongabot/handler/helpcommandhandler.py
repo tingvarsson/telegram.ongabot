@@ -4,6 +4,7 @@ from telegram import Update
 from telegram.ext import CallbackContext, CommandHandler
 
 from utils import helper
+from utils.commands import HELP
 from utils.dm import private_commands_only
 from utils.log import log
 
@@ -12,7 +13,7 @@ class HelpCommandHandler(CommandHandler):
     """Handler for /help command"""
 
     def __init__(self) -> None:
-        super().__init__("help", callback)
+        super().__init__(HELP.command, callback)
 
 
 @log

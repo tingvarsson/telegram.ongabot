@@ -16,7 +16,7 @@ class LinkSteamCommandHandler(CommandHandler):
     """Handler for /linksteam command."""
 
     def __init__(self) -> None:
-        super().__init__("linksteam", callback)
+        super().__init__(LINKSTEAM.command, callback)
 
 
 @log

@@ -19,7 +19,7 @@ class StatisticsCommandHandler(CommandHandler):
     """Handler for /statistics command."""
 
     def __init__(self) -> None:
-        super().__init__("statistics", callback)
+        super().__init__(STATISTICS.command, callback)
 
 
 async def send_statistics(message: Message, chat: Chat) -> None:

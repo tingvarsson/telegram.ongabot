@@ -6,6 +6,7 @@ from telegram import Update
 from telegram.ext import CallbackContext, CommandHandler
 
 from utils.auth import get_bot_admins
+from utils.commands import AUTHORIZE
 from utils.log import log
 
 _logger = logging.getLogger(__name__)
@@ -15,7 +16,7 @@ class AuthorizeCommandHandler(CommandHandler):
     """Handler for /authorize command"""
 
     def __init__(self) -> None:
-        super().__init__("authorize", callback)
+        super().__init__(AUTHORIZE.command, callback)
 
 
 @log

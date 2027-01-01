@@ -25,7 +25,7 @@ class Cs2CommandHandler(CommandHandler):
     """Handler for /cs2 command."""
 
     def __init__(self) -> None:
-        super().__init__("cs2", callback)
+        super().__init__(CS2.command, callback)
 
 
 def _parse_target_date(args: List[str], today: date) -> Optional[date]:

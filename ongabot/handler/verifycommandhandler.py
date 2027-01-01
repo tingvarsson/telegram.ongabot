@@ -20,14 +20,14 @@ class UnverifyCommandHandler(CommandHandler):
     """Handler for /unverify command"""
 
     def __init__(self) -> None:
-        super().__init__("unverify", unverify_callback)
+        super().__init__(UNVERIFY.command, unverify_callback)
 
 
 class VerifyCommandHandler(CommandHandler):
     """Handler for /verify command"""
 
     def __init__(self) -> None:
-        super().__init__("verify", verify_callback)
+        super().__init__(VERIFY.command, verify_callback)
 
 
 def resolve_target(message: Message, chat: Chat) -> Optional[User]:
