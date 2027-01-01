@@ -19,36 +19,7 @@ from cs2.patchnotessweep import cs2_patchnotes_poll_interval, cs2_patchnotes_swe
 from cs2.resultssweep import schedule_cs2_sweep, schedule_todays_cs2_sweeps_callback
 from eventclose import close_event
 from gifs.client import get_client as get_giphy_client
-from handler import AuthorizationHandler
-from handler import AuthorizeCommandHandler
-from handler import CancelEventCommandHandler
-from handler import ChangelogCommandHandler
-from handler import Cs2CommandHandler
-from handler import Cs2PatchesCommandHandler
-from handler import DeAuthorizeCommandHandler
-from handler import DeScheduleCommandHandler
-from handler import DmGroupPickCallbackHandler
-from handler import EventPollAnswerHandler
-from handler import EventPollHandler
-from handler import GifsCommandHandler
-from handler import HelpCommandHandler
-from handler import LeaderboardCommandHandler
-from handler import LinkSteamCommandHandler
-from handler import NewEventCommandHandler
-from handler import OngaCommandHandler
-from handler import RescheduleCommandHandler
-from handler import ScheduleCommandHandler
-from handler import ShortCommandHandler
-from handler import ShrinkCommandHandler
-from handler import StartCommandHandler
-from handler import StatisticsCommandHandler
-from handler import StatisticsSortCallbackHandler
-from handler import TimezoneCommandHandler
-from handler import UnLinkSteamCommandHandler
-from handler import UnverifyCommandHandler
-from handler import UpdateEventCommandHandler
-from handler import UpdateLoggingHandler
-from handler import VerifyCommandHandler
+from handler import register_handlers
 from healthcheck import HEARTBEAT_INTERVAL, clear_heartbeat, heartbeat_path, write_heartbeat
 from poke import schedule_todays_pokes_callback
 from userdata import UserData
@@ -336,45 +307,6 @@ async def error(update: object, context: CallbackContext) -> None:
         logger.warning("Polling for updates failed, retrying: %s", context.error)
         return
     logger.error('Update "%s" caused error "%s"', update, context.error, exc_info=context.error)
-
-
-def register_handlers(application: Application) -> None:
-    """Register every update handler. Kept out of main() so tests can check the command set."""
-    # One INFO line per user action — runs first (group -2), so blocked updates are logged too
-    application.add_handler(UpdateLoggingHandler(), group=-2)
-
-    # Authorization gate — runs before all other handlers (group -1)
-    application.add_handler(AuthorizationHandler(), group=-1)
-
-    # Register handlers
-    application.add_handler(AuthorizeCommandHandler())
-    application.add_handler(DeAuthorizeCommandHandler())
-    application.add_handler(StartCommandHandler())
-    application.add_handler(HelpCommandHandler())
-    application.add_handler(ChangelogCommandHandler())
-    application.add_handler(OngaCommandHandler())
-    application.add_handler(NewEventCommandHandler())
-    application.add_handler(CancelEventCommandHandler())
-    application.add_handler(EventPollHandler())
-    application.add_handler(EventPollAnswerHandler())
-    application.add_handler(ScheduleCommandHandler())
-    application.add_handler(DeScheduleCommandHandler())
-    application.add_handler(TimezoneCommandHandler())
-    application.add_handler(UpdateEventCommandHandler())
-    application.add_handler(RescheduleCommandHandler())
-    application.add_handler(StatisticsCommandHandler())
-    application.add_handler(StatisticsSortCallbackHandler())
-    application.add_handler(DmGroupPickCallbackHandler())
-    application.add_handler(LeaderboardCommandHandler())
-    application.add_handler(ShrinkCommandHandler())
-    application.add_handler(Cs2CommandHandler())
-    application.add_handler(Cs2PatchesCommandHandler())
-    application.add_handler(LinkSteamCommandHandler())
-    application.add_handler(UnLinkSteamCommandHandler())
-    application.add_handler(ShortCommandHandler())
-    application.add_handler(GifsCommandHandler())
-    application.add_handler(UnverifyCommandHandler())
-    application.add_handler(VerifyCommandHandler())
 
 
 def restrict_db_permissions(path: str) -> None:

@@ -3,7 +3,7 @@ import unittest
 
 from telegram.ext import CommandHandler
 
-from ongabot.ongabot import register_handlers
+from ongabot.handler import register_handlers
 from ongabot.utils.commands import (
     ALL_COMMANDS,
     BOT_DESCRIPTION,
