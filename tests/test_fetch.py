@@ -1,8 +1,10 @@
 """The shared JSON fetcher: attempts, statuses, decoding and never raising."""
 
+import asyncio
 import logging
 import unittest
 from typing import Any, List
+from unittest.mock import patch
 
 import httpx
 
@@ -27,7 +29,7 @@ class _Transport(httpx.MockTransport):
         return answer
 
 
-def _fetcher(transport: httpx.MockTransport, **overrides: Any) -> JsonFetcher:
+def _fetcher(transport: httpx.AsyncBaseTransport, **overrides: Any) -> JsonFetcher:
     config: Any = {
         "service": "Example",
         "logger": logging.getLogger(LOGGER),
@@ -60,11 +62,15 @@ class SuccessTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(request.headers["x-extra"], "yes")
         self.assertEqual(request.extensions["timeout"]["read"], 3.0)
 
-    async def test_the_pool_serves_one_request_after_another(self) -> None:
-        fetcher = _fetcher(_Transport(_ok(), _ok()))
+    async def test_one_pool_is_created_on_first_use_and_then_reused(self) -> None:
+        with patch.object(httpx, "AsyncClient", wraps=httpx.AsyncClient) as pool:
+            fetcher = _fetcher(_Transport(_ok(), _ok()))
+            pool.assert_not_called()
 
-        await fetcher.fetch("/one")
-        self.assertEqual(await fetcher.fetch("/two"), {"ok": True})
+            await fetcher.fetch("/one")
+            self.assertEqual(await fetcher.fetch("/two"), {"ok": True})
+
+        pool.assert_called_once()
 
 
 class FailureTest(unittest.IsolatedAsyncioTestCase):
@@ -133,6 +139,29 @@ class LoggingTest(unittest.IsolatedAsyncioTestCase):
             )
 
         self.assertEqual(logs.output, [f"WARNING:{LOGGER}:Example returned HTTP 500 (attempt 1) for query='cats'"])
+
+    async def test_a_header_the_http_stack_rejects_is_not_quoted(self) -> None:
+        # The real transport, as the message to keep out of the log is written by the library
+        # under it. The server is only there to be connected to: nothing is sent.
+        async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            await reader.read()
+            writer.close()
+
+        server = await asyncio.start_server(serve, "127.0.0.1", 0)
+        self.addAsyncCleanup(server.wait_closed)
+        self.addCleanup(server.close)
+        transport = httpx.AsyncHTTPTransport()
+        self.addAsyncCleanup(transport.aclose)
+        port = server.sockets[0].getsockname()[1]
+        fetcher = _fetcher(transport, base_url=f"http://127.0.0.1:{port}", attempts=1)
+
+        with self.assertLogs(LOGGER, level="DEBUG") as logs:
+            # A key read with a trailing space, which is not allowed in a header value.
+            self.assertIsNone(await fetcher.fetch("/things", headers={"Authorization": "Bearer made-up-key "}))
+
+        self.assertEqual(
+            logs.output, [f"WARNING:{LOGGER}:Example request failed (attempt 1) for /things: LocalProtocolError"]
+        )
 
 
 if __name__ == "__main__":

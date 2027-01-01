@@ -69,6 +69,13 @@ class JsonFetcher:  # pylint: disable=too-few-public-methods  # fetch() is the w
         for attempt in range(1, self._attempts + 1):
             try:
                 response = await self._http().get(url, params=params, headers=headers)
+            except httpx.LocalProtocolError as e:
+                # Raised for a request that cannot be sent as it is. The message quotes the
+                # offending header value, which can be a whole API key, so log only the type.
+                self._logger.warning(
+                    "%s request failed (attempt %d) for %s: %s", self._service, attempt, subject, type(e).__name__
+                )
+                continue
             except httpx.HTTPError as e:
                 self._logger.warning("%s request failed (attempt %d) for %s: %s", self._service, attempt, subject, e)
                 continue
