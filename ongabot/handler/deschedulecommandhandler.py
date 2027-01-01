@@ -5,6 +5,7 @@ from telegram import Update
 from telegram.ext import CallbackContext, CommandHandler
 
 from chat import Chat
+from utils.commands import DESCHEDULE
 from utils.log import log
 
 _logger = logging.getLogger(__name__)
@@ -14,7 +15,7 @@ class DeScheduleCommandHandler(CommandHandler):
     """Handler for /deschedule command"""
 
     def __init__(self) -> None:
-        super().__init__("deschedule", callback=callback)
+        super().__init__(DESCHEDULE.command, callback=callback)
 
 
 @log

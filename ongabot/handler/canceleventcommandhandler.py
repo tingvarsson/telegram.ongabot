@@ -20,7 +20,7 @@ class CancelEventCommandHandler(CommandHandler):
     """Handler for /cancelevent command"""
 
     def __init__(self) -> None:
-        super().__init__("cancelevent", callback)
+        super().__init__(CANCELEVENT.command, callback)
 
 
 @log

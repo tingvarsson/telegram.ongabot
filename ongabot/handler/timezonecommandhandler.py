@@ -22,7 +22,7 @@ class TimezoneCommandHandler(CommandHandler):
     """Handler for /timezone command"""
 
     def __init__(self) -> None:
-        super().__init__("timezone", callback=callback)
+        super().__init__(TIMEZONE.command, callback=callback)
 
 
 def _describe(chat: Chat) -> str:

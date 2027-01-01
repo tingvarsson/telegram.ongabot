@@ -20,7 +20,7 @@ class ShrinkCommandHandler(CommandHandler):
     """Handler for /shrink command."""
 
     def __init__(self) -> None:
-        super().__init__("shrink", callback)
+        super().__init__(SHRINK.command, callback)
 
 
 async def send_shrink(message: Message, chat: Chat, user: Optional[User], username: Optional[str] = None) -> None:

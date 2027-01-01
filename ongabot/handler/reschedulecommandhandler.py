@@ -19,7 +19,7 @@ class RescheduleCommandHandler(CommandHandler):
     """Handler for /reschedule command"""
 
     def __init__(self) -> None:
-        super().__init__("reschedule", callback)
+        super().__init__(RESCHEDULE.command, callback)
 
 
 @log

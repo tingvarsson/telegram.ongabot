@@ -6,6 +6,7 @@ from telegram import Update
 from telegram.ext import CallbackContext, CommandHandler
 
 from utils.auth import get_bot_admins
+from utils.commands import DEAUTHORIZE
 from utils.log import log
 
 _logger = logging.getLogger(__name__)
@@ -15,7 +16,7 @@ class DeAuthorizeCommandHandler(CommandHandler):
     """Handler for /deauthorize command"""
 
     def __init__(self) -> None:
-        super().__init__("deauthorize", callback)
+        super().__init__(DEAUTHORIZE.command, callback)
 
 
 @log
