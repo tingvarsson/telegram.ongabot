@@ -7,6 +7,7 @@ from telegram.ext import CallbackContext, CommandHandler
 
 from utils.auth import get_bot_admins
 from utils.commands import DEAUTHORIZE
+from utils.guard import Need, requires
 from utils.log import log
 
 _logger = logging.getLogger(__name__)
@@ -20,6 +21,7 @@ class DeAuthorizeCommandHandler(CommandHandler):
 
 
 @log
+@requires(DEAUTHORIZE.command, Need.USER)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Deauthorize the current chat from using the bot"""
     if update.effective_user.id not in get_bot_admins():

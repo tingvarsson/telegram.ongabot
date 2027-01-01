@@ -1,17 +1,15 @@
 import logging
 import unittest
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from telegram import Chat, Message, MessageEntity, Update, User
 from telegram.ext import CommandHandler
 
+from ongabot.botdata import BotData
 from ongabot.handler import register_handlers
 from ongabot.utils.guard import Need, requires
 from tests.test_commands import _RecordingApplication
-
-# Commands that do not check what they need yet.
-_UNGUARDED = {"authorize", "changelog", "deauthorize", "help", "onga", "start"}
 
 
 def _command_handlers():
@@ -44,7 +42,7 @@ class EditedCommandTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_an_edited_command_does_nothing(self):
         for handler in _command_handlers():
-            for command in handler.commands - _UNGUARDED:
+            for command in handler.commands:
                 with self.subTest(command=command):
                     bot = MagicMock()
                     bot.username = "ongabot"
@@ -63,6 +61,32 @@ class EditedCommandTest(unittest.IsolatedAsyncioTestCase):
                     self.assertIn(f"Received /{command} command without message", errors[0].getMessage())
                     self.assertEqual(bot.method_calls, [])
                     self.assertEqual(context.bot_data.method_calls, [])
+
+
+class EditedAuthorizationTest(unittest.IsolatedAsyncioTestCase):
+    """An edit must not change authorization, even one from a bot admin who could otherwise."""
+
+    async def _send_edited(self, command, bot_data):
+        handler = next(h for h in _command_handlers() if command in h.commands)
+        context = MagicMock()
+        context.bot_data = bot_data
+        with patch(f"{handler.callback.__module__}.get_bot_admins", return_value=[7]):
+            await handler.callback(_edited_command(command, MagicMock()), context)
+
+    async def test_an_edited_authorize_leaves_the_chat_unauthorized(self):
+        bot_data = BotData()
+
+        await self._send_edited("authorize", bot_data)
+
+        self.assertFalse(bot_data.is_authorized(-100123))
+
+    async def test_an_edited_deauthorize_leaves_the_chat_authorized(self):
+        bot_data = BotData()
+        bot_data.authorize_chat(-100123)
+
+        await self._send_edited("deauthorize", bot_data)
+
+        self.assertTrue(bot_data.is_authorized(-100123))
 
 
 class CommandNeedsTest(unittest.IsolatedAsyncioTestCase):
@@ -107,6 +131,67 @@ class CommandNeedsTest(unittest.IsolatedAsyncioTestCase):
         context.args = []
 
         await self._assert_stopped("linksteam", context, "user data")
+
+
+class UneditedCommandTest(unittest.IsolatedAsyncioTestCase):
+    """The guard lets a normal message through, without asking for more than the command uses."""
+
+    async def _send(self, command, bot_data, user=True):
+        update = MagicMock()
+        update.message.reply_text = AsyncMock()
+        update.message.reply_photo = AsyncMock()
+        update.effective_chat.id = -100123
+        if user:
+            update.effective_user.id = 7
+        else:
+            update.effective_user = None
+        context = MagicMock()
+        context.bot_data = bot_data
+        context.user_data = None
+        context.job_queue = None
+        callback = _callback(command)
+        with patch(f"{callback.__module__}.get_bot_admins", return_value=[7], create=True):
+            await callback(update, context)
+        return update.message
+
+    async def test_start_and_help_reply_without_a_user(self):
+        for command in ("start", "help"):
+            with self.subTest(command=command):
+                message = await self._send(command, MagicMock(), user=False)
+
+                message.reply_text.assert_awaited_once()
+
+    async def test_onga_replies_without_a_user(self):
+        message = await self._send("onga", MagicMock(), user=False)
+
+        message.reply_photo.assert_awaited_once()
+
+    async def test_authorize_authorizes_the_chat(self):
+        bot_data = BotData()
+
+        message = await self._send("authorize", bot_data)
+
+        self.assertTrue(bot_data.is_authorized(-100123))
+        message.reply_text.assert_awaited_once()
+
+    async def test_deauthorize_deauthorizes_the_chat(self):
+        bot_data = BotData()
+        bot_data.authorize_chat(-100123)
+
+        message = await self._send("deauthorize", bot_data)
+
+        self.assertFalse(bot_data.is_authorized(-100123))
+        message.reply_text.assert_awaited_once()
+
+    async def test_authorization_commands_do_nothing_without_a_user(self):
+        for command in ("authorize", "deauthorize"):
+            with self.subTest(command=command):
+                bot_data = MagicMock()
+
+                message = await self._send(command, bot_data, user=False)
+
+                message.reply_text.assert_not_awaited()
+                self.assertEqual(bot_data.method_calls, [])
 
 
 class RequiresTest(unittest.IsolatedAsyncioTestCase):
