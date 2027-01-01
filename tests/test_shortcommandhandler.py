@@ -141,16 +141,6 @@ class NoShortTest(_HandlerTestCase):
         )
 
 
-class CallbackGuardTest(unittest.IsolatedAsyncioTestCase):
-    async def test_ignores_update_without_message(self) -> None:
-        update, context = _make(None)
-        update.message = None
-        pick = AsyncMock()
-        with patch(f"{MODULE}.selection.pick_short", pick):
-            await callback(update, context)
-        pick.assert_not_awaited()
-
-
 class HandlerTest(unittest.TestCase):
     def test_is_non_blocking(self) -> None:
         self.assertFalse(ShortCommandHandler().block)

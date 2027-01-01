@@ -1,7 +1,5 @@
 """This module contains the LeaderboardCommandHandler class."""
 
-import logging
-
 from telegram import Message, Update
 from telegram.constants import ParseMode
 from telegram.ext import CallbackContext, CommandHandler
@@ -9,10 +7,9 @@ from telegram.ext import CallbackContext, CommandHandler
 from chat import Chat
 from utils.commands import LEADERBOARD
 from utils.dm import resolve_group
+from utils.guard import requires
 from utils.log import log
 from utils.points import render_leaderboard_message
-
-_logger = logging.getLogger(__name__)
 
 
 class LeaderboardCommandHandler(CommandHandler):
@@ -30,12 +27,9 @@ async def send_leaderboard(message: Message, chat: Chat) -> None:
 
 
 @log
+@requires(LEADERBOARD.command)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Reply with the Banger Points leaderboard for the group, as result of /leaderboard"""
-    if update.message is None or update.effective_chat is None:
-        _logger.error("Received /leaderboard command without message or effective chat")
-        return
-
     chat = await resolve_group(update, context, LEADERBOARD.command)
     if chat is None:
         return

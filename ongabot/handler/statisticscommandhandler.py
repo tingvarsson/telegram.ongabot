@@ -1,7 +1,5 @@
 """This module contains the StatisticsCommandHandler class."""
 
-import logging
-
 from telegram import Message, Update
 from telegram.constants import ChatType, ParseMode
 from telegram.ext import CallbackContext, CommandHandler
@@ -9,10 +7,9 @@ from telegram.ext import CallbackContext, CommandHandler
 from chat import Chat
 from utils.commands import STATISTICS
 from utils.dm import resolve_group
+from utils.guard import requires
 from utils.log import log
 from utils.statistics import render_statistics_message
-
-_logger = logging.getLogger(__name__)
 
 
 class StatisticsCommandHandler(CommandHandler):
@@ -30,12 +27,9 @@ async def send_statistics(message: Message, chat: Chat) -> None:
 
 
 @log
+@requires(STATISTICS.command)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Reply with all-time participation statistics for the group, as result of /statistics"""
-    if update.message is None or update.effective_chat is None:
-        _logger.error("Received /statistics command without message or effective chat")
-        return
-
     chat = await resolve_group(update, context, STATISTICS.command)
     if chat is None:
         return

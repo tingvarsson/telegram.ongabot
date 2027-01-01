@@ -9,6 +9,7 @@ from chat import Chat
 from eventclose import close_event
 from utils import helper
 from utils.commands import CANCELEVENT
+from utils.guard import requires
 from utils.log import log
 
 _logger = logging.getLogger(__name__)
@@ -24,12 +25,9 @@ class CancelEventCommandHandler(CommandHandler):
 
 
 @log
+@requires(CANCELEVENT.command)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Cancel active event as result of command /cancelevent [<date>|target_date=<date>]"""
-    if update.effective_chat is None or update.message is None:
-        _logger.warning("Received /cancelevent command with no effective chat or message.")
-        return
-
     chat: Chat = context.bot_data.get_chat(update.effective_chat.id)
     active_events = chat.active_events
 
