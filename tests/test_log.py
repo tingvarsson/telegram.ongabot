@@ -1,7 +1,11 @@
 import inspect
 import io
 import logging
+import subprocess
+import sys
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from ongabot.utils import log
 
@@ -201,6 +205,46 @@ class TokenRedactionTest(unittest.TestCase):
             self.assertTrue(any(isinstance(f, log.TokenRedactingFilter) for f in handler.filters))
         finally:
             root.removeHandler(handler)
+
+
+class UncaughtExceptionTest(unittest.TestCase):
+    def test_a_crash_is_logged_without_the_token_and_still_fails_the_process(self):
+        # A process of its own, since what counts is what Python itself does with the crash.
+        script = f"""
+import logging
+from utils import log
+logging.basicConfig()
+log.redact_tokens_in_logs()
+log.log_uncaught_exceptions()
+try:
+    raise ValueError("Unauthorized")
+except ValueError as e:
+    raise RuntimeError("The token `{FAKE_TOKEN}` was rejected by the server.") from e
+"""
+        source = Path(__file__).parent.parent / "ongabot"
+        result = subprocess.run(
+            [sys.executable, "-c", script], cwd=source, capture_output=True, text=True, check=False, timeout=30
+        )
+
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn(FAKE_TOKEN, result.stdout + result.stderr)
+        self.assertIn(f"RuntimeError: The token `{log.TOKEN_PLACEHOLDER}` was rejected", result.stderr)
+        self.assertIn("ValueError: Unauthorized", result.stderr)
+
+    def test_errors_go_to_the_log_and_a_keyboard_interrupt_to_python(self):
+        with patch.object(sys, "excepthook"), patch.object(sys, "__excepthook__") as python_hook:
+            log.log_uncaught_exceptions()
+            error = RuntimeError("boom")
+            with self.assertLogs(log.__name__, "CRITICAL") as logs:
+                sys.excepthook(RuntimeError, error, None)
+            python_hook.assert_not_called()
+
+            interrupt = KeyboardInterrupt()
+            with self.assertNoLogs(log.__name__):
+                sys.excepthook(KeyboardInterrupt, interrupt, None)
+            python_hook.assert_called_once_with(KeyboardInterrupt, interrupt, None)
+
+        self.assertIn("RuntimeError: boom", logs.output[0])
 
 
 class QuietNoisyLibraryLogsTest(unittest.TestCase):

@@ -40,6 +40,8 @@ logging.basicConfig(
 )
 # API URLs contain the bot token and are logged by python-telegram-bot (DEBUG) and httpx (INFO).
 log.redact_tokens_in_logs()
+# A crash's traceback can hold the token too, and would not pass through the log by itself.
+log.log_uncaught_exceptions()
 log.quiet_noisy_library_logs()
 logger = logging.getLogger(__name__)
 

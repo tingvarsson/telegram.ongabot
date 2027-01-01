@@ -4,7 +4,9 @@ import functools
 import inspect
 import logging
 import re
+import sys
 import traceback
+from types import TracebackType
 from typing import Any, Callable, TypeVar, cast
 
 F = TypeVar("F", bound=Callable[..., Any])  # pylint: disable=invalid-name
@@ -49,6 +51,25 @@ def redact_tokens_in_logs() -> None:
     """
     for handler in logging.getLogger().handlers:
         handler.addFilter(TokenRedactingFilter())
+
+
+def _log_uncaught(exc_type: type[BaseException], exception: BaseException, exc_traceback: TracebackType | None) -> None:
+    """sys.excepthook that logs what is about to end the process, instead of printing it."""
+    if not issubclass(exc_type, Exception):
+        sys.__excepthook__(exc_type, exception, exc_traceback)  # Ctrl-C and the like
+        return
+    logging.getLogger(__name__).critical(
+        "Stopped by an unexpected error", exc_info=(exc_type, exception, exc_traceback)
+    )
+
+
+def log_uncaught_exceptions() -> None:
+    """Send a crash's traceback through the log, where redact_tokens_in_logs() masks it.
+
+    Python prints it straight to stderr otherwise, past every log filter, and the error for a bot
+    token that Telegram rejects quotes the token. The exit code stays 1.
+    """
+    sys.excepthook = _log_uncaught
 
 
 # Libraries that log routine activity at INFO, which would bury the bot's own lines.
