@@ -4,12 +4,14 @@ import logging
 
 from telegram import Update
 from telegram.constants import ChatType
+from telegram.error import TelegramError
 from telegram.ext import ApplicationHandlerStop, CallbackContext, TypeHandler
 
 from utils.auth import get_bot_admins
 from utils.commands import PRIVATE_COMMAND_NAMES, PRIVATE_COMMANDS
 from utils.dm import DM_PICK_PREFIX
 from utils.log import log
+from utils.privatereply import ephemeral_id, reply_privately
 from utils.statistics import CALLBACK_DATA_PREFIX as STATS_SORT_PREFIX
 from utils.updatesummary import command_of, update_kind
 
@@ -70,6 +72,14 @@ async def callback(update: Update, context: CallbackContext) -> None:
         chat.type,
     )
     msg = update.effective_message
-    if msg:
-        await msg.reply_text(PRIVATE_CHAT_HINT if private else NOT_ENABLED)
+    if msg and ephemeral_id(msg) is not None:
+        # The group didn't see the command, so it must not see the refusal either.
+        await reply_privately(msg, NOT_ENABLED)
+    elif msg:
+        # Only ApplicationHandlerStop keeps the update from the command handlers. Any other error
+        # raised here is logged and the update carries on, so a failed reply must not get out.
+        try:
+            await msg.reply_text(PRIVATE_CHAT_HINT if private else NOT_ENABLED)
+        except TelegramError as e:
+            _logger.warning("Could not tell chat_id=%s that update %s was blocked: %s", chat.id, update.update_id, e)
     raise ApplicationHandlerStop()

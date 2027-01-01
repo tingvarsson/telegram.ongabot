@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The bot token and API keys can be read from files, such as Docker secrets, by setting
   `API_TOKEN_FILE` and friends.
+- `/debug` shows bot admins the chat's schedule, open events, pending jobs and database size.
+  Only the one who sends it sees the command and the answer.
+
+### Fixed
+
+- Editing an old `/authorize` or `/deauthorize` message no longer changes whether the chat is authorized.
+- Commands from a chat that isn't authorized no longer run when the bot fails to send its refusal.
 
 ## [1.17.0] - 2026-12-31
 

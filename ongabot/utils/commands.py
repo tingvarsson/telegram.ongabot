@@ -20,6 +20,9 @@ class CommandInfo:
     # Also answered in a private chat with the bot. A group command sent there reads the
     # sender's group (see utils/dm.py), so the reply stays out of the group chat.
     private: bool = False
+    # Sent from a group's command menu without the group seeing it. The handler must answer with
+    # reply_privately (utils/privatereply.py), or the answer gives it away.
+    ephemeral: bool = False
 
 
 HELP = CommandInfo(
@@ -172,6 +175,15 @@ DEAUTHORIZE = CommandInfo(
     brief="/deauthorize - Deauthorize this chat from using ONGAbot (bot admins only)",
     usage="/deauthorize",
     menu_description="Deauthorize this chat (admins only)",
+)
+
+DEBUG = CommandInfo(
+    command="debug",
+    brief="/debug - Show this chat's schedule, events, jobs and database size, only to you"
+    " (bot admins only, in authorized chats)",
+    usage="/debug",
+    menu_description="Show this chat's bot state, only to you (admins only)",
+    ephemeral=True,
 )
 
 STATISTICS = CommandInfo(
@@ -342,6 +354,7 @@ ALL_COMMANDS = [
     TIMEZONE,
     AUTHORIZE,
     DEAUTHORIZE,
+    DEBUG,
     STATISTICS,
     LEADERBOARD,
     SHRINK,

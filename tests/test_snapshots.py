@@ -16,6 +16,7 @@ import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable, Dict, List, Tuple
 from unittest.mock import patch
 
@@ -26,6 +27,8 @@ from ongabot.chat import Chat
 from ongabot.cs2.format import format_session
 from ongabot.cs2.patchnotesformat import render_patch_notes_html
 from ongabot.cs2.session import Cs2Session
+from ongabot.debug import render_debug_message
+from ongabot.eventjob import EventJob
 from ongabot.gifs.moments import cs2_verdict, stack_full_text
 from ongabot.handler.shortcommandhandler import render_short_message
 from ongabot.handler.updateeventcommandhandler import render_vote_again_message
@@ -210,6 +213,30 @@ def _shrink_sessions() -> List[str]:
     return replies
 
 
+def _debug() -> List[str]:
+    """/debug in a chat with everything in it, then in one the bot has nothing on."""
+    chat = message_fixtures.chat()
+    chat.timezone_name = SNAPSHOT_TZ
+    chat.event_job = EventJob(message_fixtures.CHAT_ID)
+    event = message_fixtures.latest_event(chat)
+    event.completed = False
+    jobs = [
+        SimpleNamespace(name=name, next_t=next_t)
+        for name, next_t in (
+            ("vote_retracted:p:3", datetime(2026, 9, 15, 10, 0, tzinfo=timezone.utc)),
+            ("verification_vote:p", datetime(2026, 9, 15, 10, 42, tzinfo=timezone.utc)),
+            (f"poke_42_{event.event_date}", datetime(2026, 9, 16, 6, 30, tzinfo=timezone.utc)),
+            (f"cs2_sweep_42_{event.event_date}", datetime(2026, 9, 16, 16, 30, tzinfo=timezone.utc)),
+            (chat.event_job.job_name, datetime(2026, 9, 20, 18, 0, tzinfo=timezone.utc)),
+            ("something_new_42", None),
+        )
+    ]
+    return [
+        render_debug_message(chat, jobs, "1.4 MB"),
+        render_debug_message(Chat(message_fixtures.CHAT_ID), [], "No database file"),
+    ]
+
+
 def _help(private: bool = False) -> List[str]:
     # The help text ends with the version, which every release bumps.
     with patch.object(helper, "__version__", "1.2.3"):
@@ -232,6 +259,7 @@ RENDERS: Dict[str, Render] = {
     "cs2_results_live": (check_markdown_v2, lambda: [format_session(message_fixtures.cs2_session(), live=True)]),
     "changelog": (check_html, lambda: render_changelog_html(SAMPLE_CHANGELOG, headline=CHANGELOG_HEADING)),
     "patch_note": (check_html, lambda: render_patch_notes_html(message_fixtures.steam_patch_notes()[:1])),
+    "debug": (check_markdown_v2, _debug),
     "help": (check_plain_text, _help),
     "help_private": (check_plain_text, lambda: _help(private=True)),
     "vote_replies": (check_plain_text, _vote_replies),

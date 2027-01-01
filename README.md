@@ -29,7 +29,11 @@ cp .env.example .env.d/ongadev3
    Make the bot an admin before step 5.
 5. Set `BOT_ADMINS` to your own Telegram user ID, start the bot with `make run BOT=<name>`, and
    send `/authorize` in the group. It replies with the chat ID: put that in
-   `AUTHORIZED_CHAT_IDS` in the bot's env file.
+   `AUTHORIZED_CHAT_IDS` in the bot's env file. Once the group is authorized, bot admins can
+   send `/debug` there to see what the bot has stored and scheduled for it. In a group that
+   isn't authorized, `/debug` is refused even for a bot admin. Only you see the command and the
+   answer. A Telegram app too old for that sends the command openly: the bot then deletes it, if
+   it has *Delete Messages*, and answers in your private chat with it, if you have started one.
 
 ### Local Python environment
 

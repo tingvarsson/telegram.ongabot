@@ -26,7 +26,8 @@ from userdata import UserData
 from utils import log
 from utils.changelog import get_changelog_delta, is_dev_version
 from utils.changelogformat import render_changelog_html
-from utils.commands import ALL_COMMANDS, BOT_DESCRIPTION, BOT_SHORT_DESCRIPTION, PRIVATE_COMMANDS
+from utils.commands import ALL_COMMANDS, BOT_DESCRIPTION, BOT_SHORT_DESCRIPTION, PRIVATE_COMMANDS, CommandInfo
+from utils.database import database_path
 from utils.htmlblocks import send_html_with_fallback
 from utils.points import render_event_recap_message
 from utils.polling import PollTracker, PollTrackingRequest
@@ -99,9 +100,15 @@ async def complete_past_events_callback(context: CallbackContext) -> None:
                 )
 
 
+def _menu_entry(cmd: CommandInfo) -> BotCommand:
+    """A command as the Telegram menu shows it."""
+    # python-telegram-bot 22.8 has no is_ephemeral argument yet.
+    return BotCommand(cmd.command, cmd.menu_description, api_kwargs={"is_ephemeral": True} if cmd.ephemeral else None)
+
+
 async def setup_bot_metadata(bot: Bot) -> None:
     """Register command menu, description, and short description with Telegram."""
-    commands = [BotCommand(cmd.command, cmd.menu_description) for cmd in ALL_COMMANDS]
+    commands = [_menu_entry(cmd) for cmd in ALL_COMMANDS]
     try:
         await bot.set_my_commands(commands)
         logger.info("Bot commands registered (%d commands)", len(commands))
@@ -109,7 +116,7 @@ async def setup_bot_metadata(bot: Bot) -> None:
         logger.error("Failed to set bot commands: %s", e)
     # A private chat only answers the private commands, so its menu offers only those; this
     # scope wins over the default one above in every private chat.
-    private_commands = [BotCommand(cmd.command, cmd.menu_description) for cmd in PRIVATE_COMMANDS]
+    private_commands = [_menu_entry(cmd) for cmd in PRIVATE_COMMANDS]
     try:
         await bot.set_my_commands(private_commands, scope=BotCommandScopeAllPrivateChats())
         logger.info("Private chat bot commands registered (%d commands)", len(private_commands))
@@ -328,8 +335,7 @@ def main() -> None:
     """Setup and run ONGAbot"""
     context_types = ContextTypes(bot_data=BotData, user_data=UserData)
 
-    # healthcheck.heartbeat_path() derives from DB_PATH with this same default.
-    db_path = os.getenv("DB_PATH", "ongabot.db")
+    db_path = database_path()
     restrict_db_permissions(db_path)
     persistence = PicklePersistence(filepath=db_path, context_types=context_types)
 

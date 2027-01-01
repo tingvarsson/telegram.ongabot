@@ -402,6 +402,12 @@ class SetupBotMetadataTest(unittest.IsolatedAsyncioTestCase):
             ["help", "statistics", "leaderboard", "shrink", "cs2", "linksteam", "unlinksteam"],
         )
 
+    async def test_only_debug_is_sent_without_the_group_seeing_it(self):
+        bot = AsyncMock()
+        await setup_bot_metadata(bot)
+        group_menu = [command.to_dict() for command in bot.set_my_commands.await_args_list[0].args[0]]
+        self.assertEqual([entry["command"] for entry in group_menu if entry.get("is_ephemeral")], ["debug"])
+
     async def test_continues_when_set_my_commands_raises(self):
         bot = AsyncMock()
         bot.set_my_commands.side_effect = TelegramError("network error")

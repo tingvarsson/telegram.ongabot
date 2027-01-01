@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from telegram.constants import ChatType
+from telegram.error import Forbidden, NetworkError
 from telegram.ext import ApplicationHandlerStop
 
 from ongabot.handler.authorizationhandler import NOT_ENABLED, PRIVATE_CHAT_HINT, callback
@@ -17,6 +18,7 @@ def _update(text=None, callback_data=None, private=False):
     update.effective_user.id = USER_ID
     update.effective_message.text = text
     update.effective_message.reply_text = AsyncMock()
+    update.effective_message.api_kwargs = {}
     if callback_data is None:
         update.callback_query = None
     else:
@@ -56,6 +58,19 @@ class AuthorizationHandlerTest(unittest.IsolatedAsyncioTestCase):
             "Blocked update 4711 (/statistics) from unauthorized chat_id=-100123 (supergroup)", logs.output[-1]
         )
 
+    async def test_update_is_blocked_even_when_the_reply_cannot_be_sent(self):
+        for private in (False, True):
+            for error in (NetworkError("no route"), Forbidden("not allowed to post")):
+                with self.subTest(private=private, error=error):
+                    update = _update("/newevent", private=private)
+                    update.update_id = 4711
+                    update.effective_message.reply_text.side_effect = error
+                    with self.assertLogs("ongabot.handler.authorizationhandler", "WARNING") as logs:
+                        with self.assertRaises(ApplicationHandlerStop):
+                            await callback(update, _context())
+                    self.assertEqual(len(logs.output), 1)
+                    self.assertIn("update 4711 was blocked", logs.output[0])
+
     async def test_update_without_chat_passes(self):
         update = _update()
         update.effective_chat = None
@@ -68,6 +83,10 @@ class AuthorizationHandlerTest(unittest.IsolatedAsyncioTestCase):
     async def test_non_admin_cannot_authorize(self):
         with patch("ongabot.handler.authorizationhandler.get_bot_admins", return_value=set()):
             await self._assert_blocked_with(_update("/authorize"), _context(), NOT_ENABLED)
+
+    async def test_debug_needs_an_authorized_chat_even_from_a_bot_admin(self):
+        with patch("ongabot.handler.authorizationhandler.get_bot_admins", return_value={USER_ID}):
+            await self._assert_blocked_with(_update("/debug"), _context(), NOT_ENABLED)
 
     async def test_private_commands_pass_in_a_private_chat(self):
         for command in ("/start", "/help", "/statistics", "/leaderboard", "/cs2 2026-09-02", "/linksteam"):
