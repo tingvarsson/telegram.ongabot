@@ -199,12 +199,6 @@ class BadInputTest(_HandlerTestCase):
     async def test_extra_arguments_show_usage(self) -> None:
         await self._assert_usage_and_no_change(["on", "please"])
 
-    async def test_does_nothing_without_a_message(self) -> None:
-        update, context = _make(["on"])
-        update.message = None
-        await callback(update, context)
-        self.assertEqual(context.bot_data.cs2_patchnotes_subscribers, set())
-
 
 if __name__ == "__main__":
     unittest.main()

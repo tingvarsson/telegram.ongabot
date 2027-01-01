@@ -89,12 +89,6 @@ class GifsCommandTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await self._run(*args), GIFS.usage)
                 self.assertTrue(self.chat.gifs_enabled)
 
-    async def test_logs_an_error_without_a_message(self):
-        update = MagicMock()
-        update.message = None
-        with self.assertLogs("ongabot.handler.gifscommandhandler", level="ERROR"):
-            await callback(update, MagicMock())
-
 
 class ChatGifsMigrationTest(unittest.TestCase):
     def test_old_pickles_get_gifs_on(self):

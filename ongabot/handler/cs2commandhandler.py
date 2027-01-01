@@ -14,6 +14,7 @@ from cs2.report import event_results, latest_reportable_event
 from utils import clock, helper
 from utils.commands import CS2
 from utils.dm import is_private_chat, resolve_group
+from utils.guard import requires
 from utils.log import log
 
 _logger = logging.getLogger(__name__)
@@ -74,12 +75,9 @@ async def send_cs2(message: Message, context: CallbackContext, chat: Chat, event
 
 
 @log
+@requires(CS2.command)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Reply with the CS2 results for a date, as result of /cs2 [<date>|target_date=<date>]"""
-    if update.message is None or update.effective_chat is None:
-        _logger.error("Received /cs2 command without message or effective chat")
-        return
-
     # Parsed before the group is known, so a bad date is answered right away instead of after
     # a group pick. The picker then carries the resolved ISO date, which keeps its button data
     # short however the user typed the date (a weekday resolves to the date it meant today).

@@ -9,6 +9,7 @@ from telegram.ext import CallbackContext, CommandHandler
 
 from botdata import BotData
 from utils.commands import SHORT
+from utils.guard import requires
 from utils.log import log
 from youtube import selection
 from youtube.client import get_client
@@ -76,12 +77,9 @@ def _parse_topics(args: Sequence[str]) -> List[str]:
 
 
 @log
+@requires(SHORT.command)
 async def callback(update: Update, context: CallbackContext) -> None:
     """Post the top Short this chat hasn't had yet, as result of /short"""
-    if update.message is None or update.effective_chat is None:
-        _logger.error("Received /short command without message or effective chat")
-        return
-
     chat_id = update.effective_chat.id
     topics = _parse_topics(context.args or [])
     if len(" ".join(topics)) > MAX_TOPICS_LENGTH:
