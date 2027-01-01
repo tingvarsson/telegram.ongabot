@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The bot token and API keys can be read from files, such as Docker secrets, by setting
+  `API_TOKEN_FILE` and friends.
 - `/debug` shows bot admins the chat's schedule, open events, pending jobs and database size.
   Only the one who sends it sees the command and the answer.
 

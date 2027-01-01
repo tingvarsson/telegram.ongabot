@@ -21,7 +21,6 @@ another 100 units each.
 
 import functools
 import logging
-import os
 import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -30,6 +29,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import httpx
 
 from utils.fetch import JsonFetcher
+from utils.secret import read_secret
 
 _logger = logging.getLogger(__name__)
 
@@ -235,7 +235,7 @@ def get_client() -> YouTubeClient:
     Deliberately not stored on BotData: that object is pickled by PicklePersistence, and an
     httpx client is not picklable. YOUTUBE_API_KEY is read once, on first use.
     """
-    api_key = os.getenv("YOUTUBE_API_KEY") or None
+    api_key = read_secret("YOUTUBE_API_KEY")
     if not api_key:
         _logger.error("YOUTUBE_API_KEY is not set; YouTube Short requests will fail")
     return YouTubeClient(api_key=api_key)

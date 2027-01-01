@@ -112,6 +112,37 @@ services:
 Plain Docker and Compose only *report* `unhealthy`; they do not restart the container. To
 restart on it, use an orchestrator or an autoheal-style container that watches health status.
 
+#### Secrets from files
+
+`API_TOKEN`, `LEETIFY_API_KEY`, `YOUTUBE_API_KEY` and `GIPHY_API_KEY` can each be read from a
+file instead: set `<NAME>_FILE` to the file's path. The file holds the value alone: whitespace
+around it is ignored, and a value with whitespace inside it is rejected. With Docker Compose
+`secrets:`:
+
+```yaml
+services:
+  ongabot:
+    image: tingvarsson/telegram.ongabot:latest
+    restart: unless-stopped
+    env_file: .env # without the secrets: a variable that is set wins over its file
+    environment:
+      API_TOKEN_FILE: /run/secrets/api_token
+      DB_PATH: /data/ongabot.db
+    secrets:
+      - api_token
+    volumes:
+      - ./data:/data
+
+secrets:
+  api_token:
+    file: ./secrets/api_token # holds the token and nothing else
+```
+
+A file that is missing, unreadable, empty or rejected is logged as an error and counts as
+unset. Without a token the bot exits. Without a YouTube key `/short` posts nothing, without a
+Giphy key the GIF moments are plain text, and Leetify keeps working under its tighter anonymous
+rate limits.
+
 ## CS2 match results
 
 ONGAbot follows an event's evening as it happens. From the event's start time it checks

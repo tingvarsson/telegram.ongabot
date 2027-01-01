@@ -31,6 +31,7 @@ from utils.database import database_path
 from utils.htmlblocks import send_html_with_fallback
 from utils.points import render_event_recap_message
 from utils.polling import PollTracker, PollTrackingRequest
+from utils.secret import read_secret
 from verification import reschedule_open_votes
 
 logging.basicConfig(
@@ -338,9 +339,9 @@ def main() -> None:
     restrict_db_permissions(db_path)
     persistence = PicklePersistence(filepath=db_path, context_types=context_types)
 
-    api_token = os.getenv("API_TOKEN")
+    api_token = read_secret("API_TOKEN")
     if not api_token:
-        logger.error("API_TOKEN environment variable is not set. Exiting.")
+        logger.error("No bot token: set API_TOKEN, or API_TOKEN_FILE to a file holding it. Exiting.")
         return
     # Created now rather than at the first big moment, so a missing GIPHY_API_KEY is logged at startup.
     get_giphy_client()
