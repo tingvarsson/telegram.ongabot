@@ -9,6 +9,7 @@ from .changelogcommandhandler import ChangelogCommandHandler
 from .cs2commandhandler import Cs2CommandHandler
 from .cs2patchescommandhandler import Cs2PatchesCommandHandler
 from .deauthorizecommandhandler import DeAuthorizeCommandHandler
+from .debugcommandhandler import DebugCommandHandler
 from .deschedulecommandhandler import DeScheduleCommandHandler
 from .dmgrouppickcallbackhandler import DmGroupPickCallbackHandler
 from .eventpollanswerhandler import EventPollAnswerHandler
@@ -44,6 +45,7 @@ def register_handlers(application: Application) -> None:
     # Register handlers
     application.add_handler(AuthorizeCommandHandler())
     application.add_handler(DeAuthorizeCommandHandler())
+    application.add_handler(DebugCommandHandler())
     application.add_handler(StartCommandHandler())
     application.add_handler(HelpCommandHandler())
     application.add_handler(ChangelogCommandHandler())

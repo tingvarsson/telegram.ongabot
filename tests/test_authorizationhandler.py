@@ -18,6 +18,7 @@ def _update(text=None, callback_data=None, private=False):
     update.effective_user.id = USER_ID
     update.effective_message.text = text
     update.effective_message.reply_text = AsyncMock()
+    update.effective_message.api_kwargs = {}
     if callback_data is None:
         update.callback_query = None
     else:
@@ -82,6 +83,10 @@ class AuthorizationHandlerTest(unittest.IsolatedAsyncioTestCase):
     async def test_non_admin_cannot_authorize(self):
         with patch("ongabot.handler.authorizationhandler.get_bot_admins", return_value=set()):
             await self._assert_blocked_with(_update("/authorize"), _context(), NOT_ENABLED)
+
+    async def test_debug_needs_an_authorized_chat_even_from_a_bot_admin(self):
+        with patch("ongabot.handler.authorizationhandler.get_bot_admins", return_value={USER_ID}):
+            await self._assert_blocked_with(_update("/debug"), _context(), NOT_ENABLED)
 
     async def test_private_commands_pass_in_a_private_chat(self):
         for command in ("/start", "/help", "/statistics", "/leaderboard", "/cs2 2026-09-02", "/linksteam"):
