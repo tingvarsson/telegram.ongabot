@@ -345,6 +345,7 @@ def main() -> None:
     if not api_token:
         logger.error("No bot token: set API_TOKEN, or API_TOKEN_FILE to a file holding it. Exiting.")
         return
+    log.mask_token(api_token)
     # Created now rather than at the first big moment, so a missing GIPHY_API_KEY is logged at startup.
     get_giphy_client()
 

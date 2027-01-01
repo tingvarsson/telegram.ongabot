@@ -20,10 +20,23 @@ TOKEN_PLACEHOLDER = "<bot-token>"
 # "api_key=", so httpx's INFO request log would otherwise print it with every search.
 _API_KEY_PARAM = re.compile(r"([?&](?:api_)?key=)[^&\s'\"]+")
 API_KEY_PLACEHOLDER = "<api-key>"
+# The configured token, masked whatever it looks like: a mistyped one, or another secret put in its
+# place, doesn't match _BOT_TOKEN, and Telegram's refusal of it quotes it.
+_known_tokens: set[str] = set()
+# Anything shorter is no secret, and masking it would garble ordinary words in the log.
+_MIN_TOKEN_LENGTH = 8
+
+
+def mask_token(token: str) -> None:
+    """Mask this exact token in the log from now on."""
+    if len(token) >= _MIN_TOKEN_LENGTH:
+        _known_tokens.add(token)
 
 
 def _redact(text: str) -> str:
     """Mask bot tokens and key= and api_key= query parameters in text."""
+    for token in _known_tokens:
+        text = text.replace(token, TOKEN_PLACEHOLDER)
     return _API_KEY_PARAM.sub(r"\g<1>" + API_KEY_PLACEHOLDER, _BOT_TOKEN.sub(TOKEN_PLACEHOLDER, text))
 
 

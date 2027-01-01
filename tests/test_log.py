@@ -1,8 +1,10 @@
 import inspect
 import io
 import logging
+import os
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -208,28 +210,45 @@ class TokenRedactionTest(unittest.TestCase):
 
 
 class UncaughtExceptionTest(unittest.TestCase):
-    def test_a_crash_is_logged_without_the_token_and_still_fails_the_process(self):
-        # A process of its own, since what counts is what Python itself does with the crash.
-        script = f"""
-import logging
-from utils import log
-logging.basicConfig()
-log.redact_tokens_in_logs()
-log.log_uncaught_exceptions()
-try:
-    raise ValueError("Unauthorized")
-except ValueError as e:
-    raise RuntimeError("The token `{FAKE_TOKEN}` was rejected by the server.") from e
+    def test_a_rejected_token_is_not_shown_and_still_fails_the_process(self):
+        # The bot's own startup in a process of its own, since what counts is what Python does with
+        # the crash. Only the call that would reach Telegram is replaced.
+        script = """
+import os
+from unittest.mock import patch
+import ongabot
+
+def reject():
+    try:
+        raise ValueError("Unauthorized")
+    except ValueError as e:
+        raise RuntimeError(f"The token `{os.environ['API_TOKEN']}` was rejected by the server.") from e
+
+with patch.object(ongabot.Application, "builder", side_effect=reject):
+    ongabot.main()
 """
         source = Path(__file__).parent.parent / "ongabot"
-        result = subprocess.run(
-            [sys.executable, "-c", script], cwd=source, capture_output=True, text=True, check=False, timeout=30
-        )
+        for token in (FAKE_TOKEN, "123456789:cut-short", "another-secret-by-mistake"):
+            with self.subTest(token=token), tempfile.TemporaryDirectory() as directory:
+                result = subprocess.run(
+                    [sys.executable, "-c", script],
+                    cwd=source,
+                    env={**os.environ, "API_TOKEN": token, "DB_PATH": f"{directory}/test.db"},
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    timeout=30,
+                )
 
-        self.assertEqual(result.returncode, 1)
-        self.assertNotIn(FAKE_TOKEN, result.stdout + result.stderr)
-        self.assertIn(f"RuntimeError: The token `{log.TOKEN_PLACEHOLDER}` was rejected", result.stderr)
-        self.assertIn("ValueError: Unauthorized", result.stderr)
+                self.assertEqual(result.returncode, 1)
+                self.assertNotIn(token, result.stdout + result.stderr)
+                self.assertIn(f"RuntimeError: The token `{log.TOKEN_PLACEHOLDER}` was rejected", result.stderr)
+                self.assertIn("ValueError: Unauthorized", result.stderr)
+
+    def test_a_short_value_is_not_masked(self):
+        with patch.object(log, "_known_tokens", set()) as known:
+            log.mask_token("poll")
+            self.assertEqual(known, set())
 
     def test_errors_go_to_the_log_and_a_keyboard_interrupt_to_python(self):
         with patch.object(sys, "excepthook"), patch.object(sys, "__excepthook__") as python_hook:
