@@ -5,6 +5,7 @@ import logging
 from telegram import Update
 from telegram.ext import CallbackContext, CommandHandler
 
+from utils.commands import UNLINKSTEAM
 from utils.log import log
 
 _logger = logging.getLogger(__name__)
@@ -14,7 +15,7 @@ class UnLinkSteamCommandHandler(CommandHandler):
     """Handler for /unlinksteam command."""
 
     def __init__(self) -> None:
-        super().__init__("unlinksteam", callback)
+        super().__init__(UNLINKSTEAM.command, callback)
 
 
 @log

@@ -23,7 +23,7 @@ class NewEventCommandHandler(CommandHandler):
     """Handler for /newevent command"""
 
     def __init__(self) -> None:
-        super().__init__("newevent", callback)
+        super().__init__(NEWEVENT.command, callback)
 
 
 def _parse_args(args: list, today: date) -> EventData:

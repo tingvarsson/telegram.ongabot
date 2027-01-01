@@ -20,7 +20,7 @@ class ScheduleCommandHandler(CommandHandler):
     """Handler for /schedule command"""
 
     def __init__(self) -> None:
-        super().__init__("schedule", callback=callback)
+        super().__init__(SCHEDULE.command, callback=callback)
 
 
 @log

@@ -29,7 +29,7 @@ class UpdateEventCommandHandler(CommandHandler):
     """Handler for /updateevent command"""
 
     def __init__(self) -> None:
-        super().__init__("updateevent", callback)
+        super().__init__(UPDATEEVENT.command, callback)
 
 
 def _parse_args(args: list, today: date) -> Tuple[Optional[date], Optional[date], Optional[time], Optional[int]]:

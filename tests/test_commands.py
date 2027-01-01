@@ -83,6 +83,21 @@ class CommandRegistrationTest(unittest.TestCase):
         self.assertEqual(len(names), len(set(names)))
 
 
+class NonBlockingCommandsTest(unittest.TestCase):
+    """Only the commands that wait on a slow outside service run alongside other updates."""
+
+    def test_exactly_short_and_cs2patches_are_non_blocking(self):
+        app = _RecordingApplication()
+        register_handlers(app)
+        non_blocking = [
+            command
+            for handler, _ in app.handlers
+            if not handler.block
+            for command in getattr(handler, "commands", [type(handler).__name__])
+        ]
+        self.assertEqual(sorted(non_blocking), ["cs2patches", "short"])
+
+
 class PrivateCommandsTest(unittest.TestCase):
     """The commands a private chat with the bot answers - the gate, private /help and menu use these."""
 
